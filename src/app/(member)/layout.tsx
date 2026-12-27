@@ -6,7 +6,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   return (
     <>
       <Header />
-      <main className="mx-auto max-w-5xl px-5 py-10 sm:py-14">{children}</main>
+      <main className="mx-auto max-w-6xl px-5 py-8 sm:py-10">{children}</main>
     </>
   );
 }

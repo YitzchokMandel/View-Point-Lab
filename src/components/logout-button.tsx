@@ -1,5 +1,6 @@
 "use client";
 
+import { LogOut } from "lucide-react";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
@@ -9,7 +10,7 @@ export function LogoutButton() {
     <button
       type="button"
       disabled={busy}
-      className="py-2 hover:text-accent"
+      className="nav-item"
       onClick={async () => {
         setBusy(true);
         const { error } = await authClient.signOut();
@@ -22,7 +23,8 @@ export function LogoutButton() {
         window.location.assign("/login");
       }}
     >
-      Log out
+      <LogOut aria-hidden className="size-5" />
+      <span className="sr-only sm:not-sr-only">Log out</span>
     </button>
   );
 }

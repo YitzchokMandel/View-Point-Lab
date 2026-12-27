@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { blob, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 const date = (name: string) => integer(name, { mode: "timestamp_ms" });
 
@@ -90,6 +90,9 @@ export const board = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /** A photo from src/config/covers.ts. An uploaded picture is used instead if there is one. */
+    cover: text("cover"),
+    icon: text("icon"),
     createdAt: date("created_at").notNull(),
   },
   (t) => [index("board_user_idx").on(t.userId)],
@@ -104,6 +107,7 @@ export const list = sqliteTable(
       .notNull()
       .references(() => board.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    icon: text("icon"),
     /** Lowest first. */
     position: integer("position").notNull(),
   },
@@ -118,10 +122,31 @@ export const card = sqliteTable(
       .notNull()
       .references(() => list.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
+    sticker: text("sticker"),
+    color: text("color"),
     /** Lowest first. */
     position: integer("position").notNull(),
   },
   (t) => [index("card_list_idx").on(t.listId)],
+);
+
+/** Uploaded pictures. Kept here so deleting a card or board deletes its pictures too. */
+export const image = sqliteTable(
+  "image",
+  {
+    id: text("id").primaryKey(),
+    boardId: text("board_id")
+      .notNull()
+      .references(() => board.id, { onDelete: "cascade" }),
+    /** Null for the board's own cover. */
+    cardId: text("card_id")
+      .unique()
+      .references(() => card.id, { onDelete: "cascade" }),
+    /** Always WebP: see src/lib/images.ts. */
+    data: blob("data", { mode: "buffer" }).notNull(),
+    createdAt: date("created_at").notNull(),
+  },
+  (t) => [index("image_board_idx").on(t.boardId)],
 );
 
 // ---- Payments. Card details are never stored here, only Stripe's IDs. ----

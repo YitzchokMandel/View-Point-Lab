@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { COVERS } from "@/config/covers";
+import { COLORS, ICONS, STICKERS } from "@/config/looks";
 
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;
@@ -48,11 +50,22 @@ export const signUpSchema = profileSchema.extend({
   password: passwordField,
 });
 
+/** An optional choice from a fixed set. Blank clears it; leaving it out changes nothing. */
+const choice = (allowed: string[]) =>
+  z
+    .string()
+    .nullish()
+    .refine((v) => !v || allowed.includes(v), "Choose one of the options shown.")
+    .transform((v) => (v === undefined ? undefined : v || null));
+
 export const boardSchema = z.object({
+  cover: choice(COVERS.map((c) => c.id)),
+  icon: choice(ICONS.map((i) => i.id)),
   name: z.string().trim().min(1, "Enter a board name.").max(80, "Use 80 characters or fewer."),
 });
 
 export const listSchema = z.object({
+  icon: choice(ICONS.map((i) => i.id)),
   name: z.string().trim().min(1, "Enter a list name.").max(80, "Use 80 characters or fewer."),
 });
 
@@ -61,7 +74,11 @@ export const cardSchema = z.object({
 });
 
 /** Editing a card can also move it to another list. */
-export const cardEditSchema = cardSchema.extend({ listId: z.string() });
+export const cardEditSchema = cardSchema.extend({
+  listId: z.string(),
+  sticker: choice(STICKERS.map((s) => s.id)),
+  color: choice(COLORS.map((c) => c.id)),
+});
 
 /** Where a dragged card was dropped. A null beforeId means the end of the list. */
 export const cardMoveSchema = z.object({ listId: z.string(), beforeId: z.string().nullable() });

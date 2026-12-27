@@ -1,28 +1,41 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, max } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, isNull, max } from "drizzle-orm";
 import { db } from "@/db";
-import { board, card, list } from "@/db/schema";
+import { board, card, image, list } from "@/db/schema";
 
 // Every function takes the logged-in user's ID and only touches that person's
 // boards. Someone else's board looks exactly like one that doesn't exist.
 const owned = (userId: string, id: string) => and(eq(board.id, id), eq(board.userId, userId));
 
+/** Undefined leaves a value as it is; null clears it. */
+type BoardInput = { name: string; cover?: string | null; icon?: string | null };
+type ListInput = { name: string; icon?: string | null };
+type CardInput = { title: string; listId: string; sticker?: string | null; color?: string | null };
+
+const boards = () =>
+  db
+    .select({ ...getTableColumns(board), coverImageId: image.id })
+    .from(board)
+    .leftJoin(image, and(eq(image.boardId, board.id), isNull(image.cardId)));
+
 export function listBoards(userId: string) {
-  return db.select().from(board).where(eq(board.userId, userId)).orderBy(desc(board.createdAt)).all();
+  return boards().where(eq(board.userId, userId)).orderBy(desc(board.createdAt)).all();
 }
 
 export function getBoard(userId: string, id: string) {
-  return db.select().from(board).where(owned(userId, id)).get();
+  return boards().where(owned(userId, id)).get();
 }
 
-export function createBoard(userId: string, name: string) {
-  return db.insert(board).values({ id: randomUUID(), userId, name, createdAt: new Date() }).returning().get();
+export type Board = NonNullable<ReturnType<typeof getBoard>>;
+
+export function createBoard(userId: string, input: BoardInput) {
+  return db.insert(board).values({ ...input, id: randomUUID(), userId, createdAt: new Date() }).returning().get();
 }
 
 /** False if this person has no such board. */
-export function renameBoard(userId: string, id: string, name: string) {
-  return db.update(board).set({ name }).where(owned(userId, id)).run().changes > 0;
+export function updateBoard(userId: string, id: string, { name, cover, icon }: BoardInput) {
+  return db.update(board).set({ name, cover, icon }).where(owned(userId, id)).run().changes > 0;
 }
 
 /** False if this person has no such board. */
@@ -41,7 +54,7 @@ function getList(userId: string, id: string) {
     .get();
 }
 
-function getCard(userId: string, id: string) {
+export function getCard(userId: string, id: string) {
   return db
     .select({ id: card.id, listId: card.listId, boardId: list.boardId })
     .from(card)
@@ -60,15 +73,23 @@ function endOfList(listId: string) {
 export function getLists(userId: string, boardId: string) {
   if (!getBoard(userId, boardId)) return [];
   const lists = db
-    .select({ id: list.id, name: list.name })
+    .select({ id: list.id, name: list.name, icon: list.icon })
     .from(list)
     .where(eq(list.boardId, boardId))
     .orderBy(asc(list.position))
     .all();
   const cards = db
-    .select({ id: card.id, listId: card.listId, title: card.title })
+    .select({
+      id: card.id,
+      listId: card.listId,
+      title: card.title,
+      sticker: card.sticker,
+      color: card.color,
+      imageId: image.id,
+    })
     .from(card)
     .innerJoin(list, eq(card.listId, list.id))
+    .leftJoin(image, eq(image.cardId, card.id))
     .where(eq(list.boardId, boardId))
     .orderBy(asc(card.position))
     .all();
@@ -78,17 +99,17 @@ export function getLists(userId: string, boardId: string) {
 export type ListWithCards = ReturnType<typeof getLists>[number];
 
 /** The new list's ID, or undefined if this person has no such board. */
-export function createList(userId: string, boardId: string, name: string) {
+export function createList(userId: string, boardId: string, { name, icon }: ListInput) {
   if (!getBoard(userId, boardId)) return undefined;
   const last = db.select({ at: max(list.position) }).from(list).where(eq(list.boardId, boardId)).get();
   const id = randomUUID();
-  db.insert(list).values({ id, boardId, name, position: (last?.at ?? 0) + 1 }).run();
+  db.insert(list).values({ id, boardId, name, icon, position: (last?.at ?? 0) + 1 }).run();
   return id;
 }
 
-export function renameList(userId: string, id: string, name: string) {
+export function updateList(userId: string, id: string, { name, icon }: ListInput) {
   if (!getList(userId, id)) return false;
-  return db.update(list).set({ name }).where(eq(list.id, id)).run().changes > 0;
+  return db.update(list).set({ name, icon }).where(eq(list.id, id)).run().changes > 0;
 }
 
 /** Also deletes the list's cards. */
@@ -105,12 +126,12 @@ export function createCard(userId: string, listId: string, title: string) {
   return id;
 }
 
-/** Changes the title. A different list on the same board moves the card to the end of it. */
-export function updateCard(userId: string, id: string, { title, listId }: { title: string; listId: string }) {
+/** Changes the card. A different list on the same board moves the card to the end of it. */
+export function updateCard(userId: string, id: string, { title, listId, sticker, color }: CardInput) {
   const current = getCard(userId, id);
   if (!current || getList(userId, listId)?.boardId !== current.boardId) return false;
   const move = listId === current.listId ? {} : { listId, position: endOfList(listId) };
-  return db.update(card).set({ title, ...move }).where(eq(card.id, id)).run().changes > 0;
+  return db.update(card).set({ title, sticker, color, ...move }).where(eq(card.id, id)).run().changes > 0;
 }
 
 /** Puts a card just before another one, or at the end of the list if that card is gone or null. */

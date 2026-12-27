@@ -6,15 +6,38 @@
   --color-muted: #55635d;
   --color-line: #d9e0dc;
   --color-field: #84938c;
-  --color-wash: #f4f7f5;
+  --color-canvas: #f6faf8;
+  --color-wash: #eef4f1;
   --color-accent: #0b6b4f;
   --color-accent-dark: #085540;
   --color-danger: #b3261e;
+
+  /* For lists, cards and covers. "dark" is for text on "soft". */
+  --color-coral: #f2705b;
+  --color-coral-soft: #fdeae6;
+  --color-coral-dark: #a3341f;
+  --color-amber: #f0a92e;
+  --color-amber-soft: #fdf2da;
+  --color-amber-dark: #7d5000;
+  --color-sky: #3b9fdc;
+  --color-sky-soft: #e3f2fb;
+  --color-sky-dark: #0f5c8a;
+  --color-violet: #8a6be0;
+  --color-violet-soft: #eee9fc;
+  --color-violet-dark: #5836b5;
+  --color-pink: #e565a5;
+  --color-pink-soft: #fce8f2;
+  --color-pink-dark: #9c2465;
+  --color-green: #2fa36b;
+  --color-green-soft: #e2f5ea;
+  --color-green-dark: #0b6b4f;
+
+  --shadow-soft: 0 1px 2px rgb(23 35 31 / 0.06), 0 4px 14px rgb(23 35 31 / 0.07);
 }
 
 @layer base {
   html { color-scheme: light; }
-  body { @apply bg-white text-ink antialiased; }
+  body { @apply bg-canvas text-ink antialiased; }
   h1, h2, h3 { @apply font-semibold tracking-tight text-balance; }
   button, summary { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
@@ -22,7 +45,17 @@
 }
 
 @layer components {
-  .btn { @apply inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 py-2 text-center font-semibold text-white transition-colors hover:bg-accent-dark disabled:opacity-60; }
-  .btn-quiet { @apply inline-flex min-h-11 items-center justify-center rounded-lg border border-field bg-white px-5 py-2 text-center font-semibold text-ink transition-colors hover:bg-wash disabled:opacity-60; }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-5 py-2 text-center font-semibold text-white transition hover:bg-accent-dark disabled:opacity-60 motion-safe:active:scale-95; }
+  .btn-quiet { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-field bg-white px-5 py-2 text-center font-semibold text-ink transition hover:bg-wash disabled:opacity-60 motion-safe:active:scale-95; }
   .link { @apply font-medium text-accent underline underline-offset-4 hover:text-accent-dark; }
+  .nav-item { @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-3 transition-colors hover:bg-wash hover:text-accent; }
+  .icon-btn { @apply inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-wash hover:text-accent; }
+  .panel { @apply rounded-2xl border border-line bg-white shadow-soft; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pop-in { animation: pop-in 0.25s ease-out; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.92); }
 }

@@ -39,6 +39,9 @@ Never share the keys in `.env.local` or put them in a chat, an email or GitHub.
 | --- | --- |
 | Plans, prices, what a one-time payment buys | `src/config/plans.ts` |
 | Boards, lists and cards (each person only sees their own) | `src/lib/boards.ts`, `src/app/(member)/boards` |
+| Icons, stickers and card colors | `src/config/looks.ts`, and `src/components/look.tsx` for icons |
+| Board photos | `src/config/covers.ts` and `public/covers` (keep `CREDITS.md` up to date) |
+| Confetti, sounds and progress | `src/lib/fun.ts` |
 | Colors | the top of `src/app/globals.css` |
 | Email wording | `src/lib/auth.ts` |
 
@@ -54,6 +57,7 @@ After changing `src/db/schema.ts`, run `npm run db:generate`. The site updates t
       an email address means that person can't reset their password.
 - [ ] Hosting with HTTPS, with `APP_URL` set to the real address and a new `BETTER_AUTH_SECRET`
 - [ ] A hosted database with backups. The current one is a file, `data/tralo.db`, and most hosts don't keep files.
+      It also holds the pictures people upload (up to 100 each), so leave room for them.
 - [ ] Set Better Auth's `advanced.ipAddress` option for your host, so login limits can't be dodged with a fake address
 - [ ] Live Stripe keys, and a webhook in the Stripe Dashboard pointing to `/api/stripe/webhook` with these events:
       `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`,
