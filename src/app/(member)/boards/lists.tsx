@@ -305,7 +305,7 @@ function AddCardForm({ listId }: { listId: string }) {
     <form {...formProps} className="space-y-3">
       <Field label="New card" name="title" autoComplete="off" error={errors.title} />
       {message}
-      <button className="btn-quiet" disabled={busy}><Plus aria-hidden className="size-5" />{busy ? "Adding…" : "Add card"}</button>
+      <button type="button" className="btn-quiet" disabled={busy}><Plus aria-hidden className="size-5" />{busy ? "Adding…" : "Add card"}</button>
     </form>
   );
 }
