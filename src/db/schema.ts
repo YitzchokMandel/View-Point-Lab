@@ -95,6 +95,35 @@ export const board = sqliteTable(
   (t) => [index("board_user_idx").on(t.userId)],
 );
 
+/** A column on a board, such as "To do". */
+export const list = sqliteTable(
+  "list",
+  {
+    id: text("id").primaryKey(),
+    boardId: text("board_id")
+      .notNull()
+      .references(() => board.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Lowest first. */
+    position: integer("position").notNull(),
+  },
+  (t) => [index("list_board_idx").on(t.boardId)],
+);
+
+export const card = sqliteTable(
+  "card",
+  {
+    id: text("id").primaryKey(),
+    listId: text("list_id")
+      .notNull()
+      .references(() => list.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    /** Lowest first. */
+    position: integer("position").notNull(),
+  },
+  (t) => [index("card_list_idx").on(t.listId)],
+);
+
 // ---- Payments. Card details are never stored here, only Stripe's IDs. ----
 
 export const billingCustomer = sqliteTable("billing_customer", {

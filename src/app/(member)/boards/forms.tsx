@@ -38,16 +38,34 @@ export function RenameBoardForm({ id, name }: { id: string; name: string }) {
 
 export function DeleteBoardButton({ id, name }: { id: string; name: string }) {
   const router = useRouter();
+  return (
+    <DeleteButton
+      label="Delete board"
+      question={`Delete "${name}" and everything on it? This can't be undone.`}
+      remove={() => deleteBoardAction(id)}
+      onDeleted={() => router.replace("/dashboard")}
+    />
+  );
+}
+
+type DeleteButtonProps = {
+  label: string;
+  question: string;
+  remove: () => Promise<{ error?: string }>;
+  onDeleted?: () => void;
+};
+
+export function DeleteButton({ label, question, remove, onDeleted }: DeleteButtonProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function onClick() {
-    if (!window.confirm(`Delete "${name}"? This can't be undone.`)) return;
+    if (!window.confirm(question)) return;
     setBusy(true);
     setError("");
     try {
-      const result = await deleteBoardAction(id);
-      if (result.error === undefined) return router.replace("/dashboard");
+      const result = await remove();
+      if (result.error === undefined) return onDeleted?.();
       setError(result.error);
     } catch {
       setError("We couldn't connect. Check your internet and try again.");
@@ -58,7 +76,7 @@ export function DeleteBoardButton({ id, name }: { id: string; name: string }) {
   return (
     <div className="space-y-3">
       <button type="button" className="btn-quiet" disabled={busy} onClick={onClick}>
-        {busy ? "Deleting…" : "Delete board"}
+        {busy ? "Deleting…" : label}
       </button>
       {error && <Notice tone="error">{error}</Notice>}
     </div>

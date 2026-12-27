@@ -52,6 +52,17 @@ export const boardSchema = z.object({
   name: z.string().trim().min(1, "Enter a board name.").max(80, "Use 80 characters or fewer."),
 });
 
+export const listSchema = z.object({
+  name: z.string().trim().min(1, "Enter a list name.").max(80, "Use 80 characters or fewer."),
+});
+
+export const cardSchema = z.object({
+  title: z.string().trim().min(1, "Enter a card title.").max(200, "Use 200 characters or fewer."),
+});
+
+/** Editing a card can also move it to another list. */
+export const cardEditSchema = cardSchema.extend({ listId: z.string() });
+
 export type FieldErrors = Record<string, string | undefined>;
 
 /** The first problem for each field, ready to show next to it. */

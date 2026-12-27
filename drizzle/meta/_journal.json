@@ -15,6 +15,13 @@
       "when": 1798394058342,
       "tag": "0001_boards",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798394395133,
+      "tag": "0002_lists_and_cards",
+      "breakpoints": true
     }
   ]
 }
