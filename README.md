@@ -38,7 +38,7 @@ Never share the keys in `.env.local` or put them in a chat, an email or GitHub.
 | What | Where |
 | --- | --- |
 | Plans, prices, what a one-time payment buys | `src/config/plans.ts` |
-| Sample features on the dashboard | `src/app/(member)/dashboard/page.tsx` |
+| Boards, lists and cards (each person only sees their own) | `src/lib/boards.ts`, `src/app/(member)/boards` |
 | Colors | the top of `src/app/globals.css` |
 | Email wording | `src/lib/auth.ts` |
 
