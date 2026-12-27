@@ -22,6 +22,27 @@
       "when": 1798394395133,
       "tag": "0002_lists_and_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798396162294,
+      "tag": "0003_looks_and_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798396747213,
+      "tag": "0004_card_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798396749795,
+      "tag": "0005_colors_to_labels",
+      "breakpoints": true
     }
   ]
 }

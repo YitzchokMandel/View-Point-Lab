@@ -1,3 +1,4 @@
+import { AtSign, CalendarClock, CreditCard, KeyRound, type LucideIcon, Mail, User } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Notice } from "@/components/form";
@@ -5,7 +6,8 @@ import { PAYMENTS_ENABLED, planName } from "@/config/plans";
 import type { Access } from "@/lib/access";
 import { getAccess, getCustomerId } from "@/lib/billing";
 import { requireUser } from "@/lib/session";
-import { EmailForm, ManageBilling, PasswordForm, ProfileForm, UsernameForm } from "./forms";
+import { showsDueTimes } from "@/lib/settings";
+import { DueDatesForm, EmailForm, ManageBilling, PasswordForm, ProfileForm, UsernameForm } from "./forms";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -19,10 +21,13 @@ function planStatus(access: Access): string {
   return access.source === "purchase" ? "You have lifetime access." : "Your subscription is active.";
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, icon: Picture, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
   return (
-    <section className="grid gap-5 border-t border-line py-8 md:grid-cols-[14rem_1fr]">
-      <h2 className="text-lg">{title}</h2>
+    <section className="panel mt-5 grid gap-5 p-6 md:grid-cols-[14rem_1fr]">
+      <h2 className="flex items-center gap-3 self-start text-lg">
+        <span className="rounded-xl bg-green-soft p-2 text-green-dark"><Picture aria-hidden className="size-5" /></span>
+        {title}
+      </h2>
       <div className="max-w-md">{children}</div>
     </section>
   );
@@ -46,7 +51,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           </Notice>
         ) : null}
       </div>
-      {PAYMENTS_ENABLED && (<Section title="Plan and payment">
+      {PAYMENTS_ENABLED && (<Section title="Plan and payment" icon={CreditCard}>
         <p className="font-medium">{planName(access.plan)}</p>
         <p className="mt-1 text-muted">{planStatus(access)}</p>
         <div className="mt-4 flex flex-wrap items-start gap-3">
@@ -54,16 +59,19 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           {getCustomerId(user.id) && <ManageBilling />}
         </div>
       </Section>)}
-      <Section title="Your details">
+      <Section title="Your details" icon={User}>
         <ProfileForm firstName={user.firstName} lastName={user.lastName} phone={user.phone ?? ""} />
       </Section>
-      <Section title="Username">
+      <Section title="Due dates" icon={CalendarClock}>
+        <DueDatesForm showTimes={showsDueTimes(user.id)} />
+      </Section>
+      <Section title="Username" icon={AtSign}>
         <UsernameForm username={user.displayUsername ?? user.username ?? ""} />
       </Section>
-      <Section title="Email address">
+      <Section title="Email address" icon={Mail}>
         <EmailForm email={user.email} />
       </Section>
-      <Section title="Password">
+      <Section title="Password" icon={KeyRound}>
         <PasswordForm />
       </Section>
     </>

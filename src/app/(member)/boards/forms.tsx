@@ -1,10 +1,13 @@
 "use client";
 
+import { Check, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Field, Notice, useForm } from "@/components/form";
+import { CoverPicker, IconPicker } from "@/components/picker";
+import type { Board } from "@/lib/boards";
 import { boardSchema } from "@/lib/validation";
-import { createBoardAction, deleteBoardAction, renameBoardAction } from "./actions";
+import { createBoardAction, deleteBoardAction, updateBoardAction } from "./actions";
 
 export function CreateBoardForm() {
   const router = useRouter();
@@ -14,24 +17,33 @@ export function CreateBoardForm() {
     router.push(`/boards/${result.id}`);
   });
   return (
-    <form {...formProps} className="max-w-md space-y-5">
-      <Field label="New board name" name="name" autoComplete="off" error={errors.name} />
+    <form {...formProps} className="space-y-5">
+      <div className="max-w-md">
+        <Field label="New board name" name="name" autoComplete="off" error={errors.name} />
+      </div>
+      <IconPicker />
+      <CoverPicker />
       {message}
-      <button className="btn" disabled={busy}>{busy ? "Creating…" : "Create board"}</button>
+      <button className="btn" disabled={busy}><Plus aria-hidden className="size-5" />{busy ? "Creating…" : "Create board"}</button>
     </form>
   );
 }
 
-export function RenameBoardForm({ id, name }: { id: string; name: string }) {
+export function BoardSettingsForm({ board }: { board: Board }) {
   const { errors, busy, message, formProps } = useForm(boardSchema, async (data) => {
-    const result = await renameBoardAction(id, data);
-    return result.error !== undefined ? { error: result.error } : { success: "The new name is saved." };
+    const result = await updateBoardAction(board.id, data);
+    return result.error !== undefined ? { error: result.error } : { success: "Your changes are saved." };
   });
   return (
     <form {...formProps} className="space-y-5">
-      <Field label="Board name" name="name" autoComplete="off" defaultValue={name} error={errors.name} />
+      <div className="max-w-md">
+        <Field label="Board name" name="name" autoComplete="off" defaultValue={board.name} error={errors.name} />
+      </div>
+      <IconPicker defaultValue={board.icon} />
+      <CoverPicker defaultValue={board.cover} />
+      {board.coverImageId && <p className="text-sm text-muted">Your own picture below is used instead of the cover photo.</p>}
       {message}
-      <button className="btn" disabled={busy}>{busy ? "Saving…" : "Save name"}</button>
+      <button className="btn" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
     </form>
   );
 }
@@ -76,9 +88,19 @@ export function DeleteButton({ label, question, remove, onDeleted }: DeleteButto
   return (
     <div className="space-y-3">
       <button type="button" className="btn-quiet" disabled={busy} onClick={onClick}>
-        {busy ? "Deleting…" : label}
+        <Trash2 aria-hidden className="size-5" />
+        {busy ? "One moment…" : label}
       </button>
       {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  );
+}
+
+export function SaveOrCancel({ busy, onCancel }: { busy: boolean; onCancel: () => void }) {
+  return (
+    <div className="flex gap-2">
+      <button className="btn" disabled={busy}><Check aria-hidden className="size-5" />{busy ? "Saving…" : "Save"}</button>
+      <button type="button" className="btn-quiet" disabled={busy} onClick={onCancel}><X aria-hidden className="size-5" />Cancel</button>
     </div>
   );
 }

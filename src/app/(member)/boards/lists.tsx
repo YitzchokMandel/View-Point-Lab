@@ -1,22 +1,25 @@
 "use client";
 
-import { startTransition, useId, useOptimistic, useState } from "react";
+import { Lightbulb, Pencil, Plus } from "lucide-react";
+import { startTransition, useOptimistic, useState } from "react";
 import { Field, Notice, useForm } from "@/components/form";
+import { LookIcon, shadesAt } from "@/components/look";
+import { IconPicker } from "@/components/picker";
 import type { ListWithCards } from "@/lib/boards";
-import { cardEditSchema, cardSchema, listSchema } from "@/lib/validation";
+import type { Label } from "@/lib/card-details";
+import { celebrate, finishes, getProgress, isDoneList, playSound } from "@/lib/fun";
+import { cardSchema, listSchema } from "@/lib/validation";
 import {
   createCardAction,
   createListAction,
-  deleteCardAction,
   deleteListAction,
   moveCardAction,
-  renameListAction,
-  updateCardAction,
+  updateListAction,
 } from "./actions";
-import { DeleteButton } from "./forms";
-
-type Card = ListWithCards["cards"][number];
-type ListName = { id: string; name: string };
+import { DeleteButton, SaveOrCancel } from "./forms";
+import { CardItem } from "./card-item";
+import { CardWindow } from "./card-window";
+import { LabelFilter } from "./labels";
 
 type Drop = { listId: string; beforeId: string | null };
 
@@ -44,12 +47,33 @@ function cardBelow(section: HTMLElement, y: number, draggedId: string) {
   return null;
 }
 
-export function Lists({ boardId, lists: saved }: { boardId: string; lists: ListWithCards[] }) {
+type ListsProps = {
+  boardId: string;
+  lists: ListWithCards[];
+  labels: Label[];
+  /** The person's setting: whether due dates also have a time. */
+  showTimes: boolean;
+  /** A card to open straight away. */
+  startCardId?: string;
+};
+
+export function Lists({ boardId, lists: saved, labels, showTimes, startCardId }: ListsProps) {
   const [lists, showMove] = useOptimistic(saved, withMove);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
   const [error, setError] = useState("");
+  const [openId, setOpenId] = useState(startCardId);
+  const [picked, setPicked] = useState<string[]>([]);
   const names = lists.map(({ id, name }) => ({ id, name }));
+  const openCard = lists.flatMap((l) => l.cards).find((c) => c.id === openId);
+  const filter = picked.filter((id) => labels.some((l) => l.id === id)); // A picked label may have been deleted.
+  const isShown = (card: { labelIds: string[] }) => !filter.length || card.labelIds.some((id) => filter.includes(id));
+
+  function closeCard() {
+    setOpenId(undefined);
+    // Otherwise a refresh would open the card again.
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+  }
 
   function stopDragging() {
     setDraggedId(null);
@@ -67,7 +91,8 @@ export function Lists({ boardId, lists: saved }: { boardId: string; lists: ListW
   function move(cardId: string, to: Drop) {
     const from = lists.find((l) => l.cards.some((c) => c.id === cardId));
     const next = from?.cards[from.cards.findIndex((c) => c.id === cardId) + 1]?.id ?? null;
-    if (from?.id === to.listId && next === to.beforeId) return; // Dropped where it already was.
+    if (!from || (from.id === to.listId && next === to.beforeId)) return; // Dropped where it already was.
+    const finished = finishes(lists, from.id, to.listId);
     setError("");
     startTransition(async () => {
       showMove({ cardId, ...to });
@@ -78,20 +103,24 @@ export function Lists({ boardId, lists: saved }: { boardId: string; lists: ListW
         problem = "We couldn't connect, so the card wasn't moved. Check your internet and try again.";
       }
       if (problem) startTransition(() => setError(problem));
+      else if (finished) void celebrate();
     });
   }
 
   return (
     <>
       {error && <div className="mt-6"><Notice tone="error">{error}</Notice></div>}
-      <div className="mt-8 flex items-start gap-4 overflow-x-auto p-1 pb-4">
-        {lists.map((list) => {
+      <Progress lists={lists} />
+      <LabelFilter labels={labels} picked={filter} onChange={setPicked} />
+      <div className="mt-6 flex items-start gap-4 overflow-x-auto p-1 pb-4">
+        {lists.map((list, i) => {
           const target = drop?.listId === list.id ? drop : null;
+          const cards = list.cards.filter(isShown);
           return (
             <section
               key={list.id}
               aria-label={list.name}
-              className={`w-72 shrink-0 space-y-4 rounded-lg border bg-wash p-4 ${target ? "border-accent" : "border-line"}`}
+              className={`panel w-72 shrink-0 space-y-4 border-t-6 bg-wash p-4 ${shadesAt(i).top} ${target ? "ring-2 ring-accent" : ""}`}
               // Both are needed: the drop marker can shift the page under the pointer,
               // and a quick release right after that would otherwise be ignored.
               onDragEnter={(event) => dragOver(event, list.id)}
@@ -106,14 +135,18 @@ export function Lists({ boardId, lists: saved }: { boardId: string; lists: ListW
                 stopDragging();
               }}
             >
-              <ListHeading list={list} />
-              {(list.cards.length > 0 || target) && (
+              <ListHeading list={list} badge={shadesAt(i).soft} />
+              {(cards.length > 0 || target) && (
                 <ul className="space-y-2">
-                  {list.cards.map((card) => (
+                  {cards.map((card) => (
                     <CardItem
                       key={card.id}
                       card={card}
-                      lists={names}
+                      boardId={boardId}
+                      labels={labels}
+                      showTimes={showTimes}
+                      done={isDoneList(list.name)}
+                      onOpen={() => setOpenId(card.id)}
                       dragged={card.id === draggedId}
                       dropHere={target?.beforeId === card.id}
                       onDragStart={() => setDraggedId(card.id)}
@@ -123,29 +156,78 @@ export function Lists({ boardId, lists: saved }: { boardId: string; lists: ListW
                   {target?.beforeId === null && <li aria-hidden className="h-1 rounded-full bg-accent" />}
                 </ul>
               )}
+              {cards.length < list.cards.length && (
+                <p className="text-sm text-muted">{list.cards.length - cards.length} hidden by the label filter</p>
+              )}
               <AddCardForm listId={list.id} />
             </section>
           );
         })}
         <AddListForm boardId={boardId} />
       </div>
+      {openCard && (
+        <CardWindow
+          key={openCard.id}
+          card={openCard}
+          boardId={boardId}
+          lists={names}
+          labels={labels}
+          showTimes={showTimes}
+          onClose={closeCard}
+        />
+      )}
     </>
   );
 }
 
-function ListHeading({ list }: { list: ListWithCards }) {
+function Progress({ lists }: { lists: ListWithCards[] }) {
+  const progress = getProgress(lists);
+  if (!progress) {
+    if (lists.some((l) => isDoneList(l.name))) return null;
+    return (
+      <p className="mt-6 flex items-center gap-2 rounded-xl bg-amber-soft px-4 py-3 text-amber-dark">
+        <Lightbulb aria-hidden className="size-5 shrink-0" />
+        Tip: add a list called Done. Moving cards there tracks your progress and sets off confetti.
+      </p>
+    );
+  }
+  const { done, total, message } = progress;
+  return (
+    <div className="panel mt-6 p-4">
+      <div className="flex flex-wrap justify-between gap-x-4 font-medium">
+        <span>{message}</span>
+        <span className="text-muted">{done} of {total} done</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Cards done"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={done}
+        className="mt-2 h-3 overflow-hidden rounded-full bg-wash"
+      >
+        <div className="h-full rounded-full bg-green motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${(done / total) * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function ListHeading({ list, badge }: { list: ListWithCards; badge: string }) {
   const [editing, setEditing] = useState(false);
   const { errors, busy, message, formProps } = useForm(listSchema, async (data) => {
-    const { error } = await renameListAction(list.id, data);
+    const { error } = await updateListAction(list.id, data);
     if (error !== undefined) return { error };
     setEditing(false);
   });
   if (!editing) {
     return (
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="text-lg wrap-anywhere">{list.name}</h2>
-        <button type="button" className="link text-sm" aria-label={`Edit list ${list.name}`} onClick={() => setEditing(true)}>
-          Edit
+      <div className="flex items-center gap-3">
+        <span className={`rounded-lg p-2 ${badge}`}>
+          <LookIcon id={list.icon ?? (isDoneList(list.name) ? "check" : "todo")} />
+        </span>
+        <h2 className="min-w-0 flex-1 text-lg wrap-anywhere">{list.name}</h2>
+        <button type="button" className="icon-btn" title="Edit list" aria-label={`Edit list ${list.name}`} onClick={() => setEditing(true)}>
+          <Pencil aria-hidden className="size-4" />
         </button>
       </div>
     );
@@ -154,6 +236,7 @@ function ListHeading({ list }: { list: ListWithCards }) {
     <div className="space-y-3">
       <form {...formProps} className="space-y-3">
         <Field label="List name" name="name" autoComplete="off" autoFocus defaultValue={list.name} error={errors.name} />
+        <IconPicker defaultValue={list.icon} />
         {message}
         <SaveOrCancel busy={busy} onCancel={() => setEditing(false)} />
       </form>
@@ -166,96 +249,18 @@ function ListHeading({ list }: { list: ListWithCards }) {
   );
 }
 
-type CardItemProps = {
-  card: Card;
-  lists: ListName[];
-  dragged: boolean;
-  /** Shows a line above this card: the dragged one would land there. */
-  dropHere: boolean;
-  onDragStart: () => void;
-  onDragEnd: () => void;
-};
-
-function CardItem({ card, lists, dragged, dropHere, onDragStart, onDragEnd }: CardItemProps) {
-  const [editing, setEditing] = useState(false);
-  const selectId = useId();
-  const { errors, busy, message, formProps } = useForm(cardEditSchema, async (data) => {
-    const { error } = await updateCardAction(card.id, data);
-    if (error !== undefined) return { error };
-    setEditing(false);
-  });
-  if (!editing) {
-    return (
-      <li
-        data-card={card.id}
-        draggable
-        onDragStart={(event) => {
-          event.dataTransfer.effectAllowed = "move";
-          // Not plain text, so a stray drop can't type the ID into a text box.
-          event.dataTransfer.setData("application/x-tralo-card", card.id);
-          onDragStart();
-        }}
-        onDragEnd={onDragEnd}
-        className={`relative flex cursor-grab items-start justify-between gap-3 rounded-lg border border-line bg-white p-3 ${dragged ? "opacity-50" : ""}`}
-      >
-        {dropHere && <span aria-hidden className="absolute inset-x-0 -top-2 h-1 rounded-full bg-accent" />}
-        <span className="wrap-anywhere">{card.title}</span>
-        <button type="button" className="link text-sm" aria-label={`Edit card ${card.title}`} onClick={() => setEditing(true)}>
-          Edit
-        </button>
-      </li>
-    );
-  }
-  return (
-    <li data-card={card.id} className="relative space-y-3 rounded-lg border border-line bg-white p-3">
-      {dropHere && <span aria-hidden className="absolute inset-x-0 -top-2 h-1 rounded-full bg-accent" />}
-      <form {...formProps} className="space-y-3">
-        <Field label="Card title" name="title" autoComplete="off" autoFocus defaultValue={card.title} error={errors.title} />
-        <div>
-          <label htmlFor={selectId} className="font-medium">List</label>
-          <select
-            id={selectId}
-            name="listId"
-            defaultValue={card.listId}
-            className="mt-1.5 block min-h-11 w-full rounded-lg border border-field bg-white px-3 py-2"
-          >
-            {lists.map((list) => (
-              <option key={list.id} value={list.id}>{list.name}</option>
-            ))}
-          </select>
-        </div>
-        {message}
-        <SaveOrCancel busy={busy} onCancel={() => setEditing(false)} />
-      </form>
-      <DeleteButton
-        label="Delete card"
-        question={`Delete "${card.title}"? This can't be undone.`}
-        remove={() => deleteCardAction(card.id)}
-      />
-    </li>
-  );
-}
-
-function SaveOrCancel({ busy, onCancel }: { busy: boolean; onCancel: () => void }) {
-  return (
-    <div className="flex gap-2">
-      <button className="btn" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
-      <button type="button" className="btn-quiet" disabled={busy} onClick={onCancel}>Cancel</button>
-    </div>
-  );
-}
-
 function AddCardForm({ listId }: { listId: string }) {
   const { errors, busy, message, formProps } = useForm(cardSchema, async (data, form) => {
     const { error } = await createCardAction(listId, data);
     if (error !== undefined) return { error };
     form.reset();
+    playSound("add");
   });
   return (
     <form {...formProps} className="space-y-3">
       <Field label="New card" name="title" autoComplete="off" error={errors.title} />
       {message}
-      <button className="btn-quiet" disabled={busy}>{busy ? "Adding…" : "Add card"}</button>
+      <button className="btn-quiet" disabled={busy}><Plus aria-hidden className="size-5" />{busy ? "Adding…" : "Add card"}</button>
     </form>
   );
 }
@@ -265,12 +270,13 @@ function AddListForm({ boardId }: { boardId: string }) {
     const { error } = await createListAction(boardId, data);
     if (error !== undefined) return { error };
     form.reset();
+    playSound("add");
   });
   return (
-    <form {...formProps} className="w-72 shrink-0 space-y-3 rounded-lg border border-dashed border-field p-4">
+    <form {...formProps} className="w-72 shrink-0 space-y-3 rounded-2xl border-2 border-dashed border-field p-4">
       <Field label="New list" name="name" autoComplete="off" placeholder="To do" error={errors.name} />
       {message}
-      <button className="btn" disabled={busy}>{busy ? "Adding…" : "Add list"}</button>
+      <button className="btn" disabled={busy}><Plus aria-hidden className="size-5" />{busy ? "Adding…" : "Add list"}</button>
     </form>
   );
 }

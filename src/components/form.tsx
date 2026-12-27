@@ -1,5 +1,6 @@
 "use client";
 
+import { Info, TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
 import type { z } from "zod";
 import { type FieldErrors, fieldErrors } from "@/lib/validation";
@@ -47,12 +48,14 @@ export function Field({ label, hint, error, type = "text", ...input }: FieldProp
 }
 
 export function Notice({ tone = "info", children }: { tone?: "info" | "error"; children: React.ReactNode }) {
+  const Picture = tone === "error" ? TriangleAlert : Info;
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`rounded-lg border px-4 py-3 ${tone === "error" ? "border-danger text-danger" : "border-line bg-wash"}`}
+      className={`flex gap-3 rounded-xl border px-4 py-3 ${tone === "error" ? "border-danger bg-white text-danger" : "border-line bg-wash"}`}
     >
-      {children}
+      <Picture aria-hidden className="mt-0.5 size-5 shrink-0" />
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
@@ -74,8 +77,8 @@ export function useForm<T extends z.ZodType>(schema: T, submit: (data: z.output<
     if (!parsed.success) {
       const found = fieldErrors(parsed.error);
       setErrors(found);
-      const first = [...form.elements].find((el) => el instanceof HTMLInputElement && found[el.name]);
-      (first as HTMLInputElement | undefined)?.focus();
+      const first = [...form.elements].find((el) => "name" in el && found[String(el.name)]);
+      (first as HTMLElement | undefined)?.focus();
       return;
     }
     setErrors({});

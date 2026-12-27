@@ -1,5 +1,6 @@
 "use client";
 
+import { LogIn } from "lucide-react";
 import Link from "next/link";
 import { z } from "zod";
 import { Field, useForm } from "@/components/form";
@@ -37,7 +38,7 @@ export function LoginForm() {
       />
       <Field label="Password" name="password" type="password" autoComplete="current-password" error={errors.password} />
       {message}
-      <button className="btn w-full" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
+      <button className="btn w-full" disabled={busy}><LogIn aria-hidden className="size-5" />{busy ? "Logging in…" : "Log in"}</button>
       <p><Link href="/forgot-password" className="link">Forgot your password?</Link></p>
     </form>
   );

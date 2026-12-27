@@ -6,7 +6,7 @@ const login = vi.hoisted(() => ({ id: null as string | null }));
 vi.mock("@/lib/session", () => ({ getSession: async () => (login.id ? { user: { id: login.id } } : null) }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
 
-import { createBoardAction, deleteBoardAction, renameBoardAction } from "@/app/(member)/boards/actions";
+import { createBoardAction, deleteBoardAction, updateBoardAction } from "@/app/(member)/boards/actions";
 import { getBoard, listBoards } from "@/lib/boards";
 
 beforeAll(runMigrations);
@@ -39,9 +39,9 @@ it("stops people opening, renaming or deleting someone else's board", async () =
   const id = await create("Private");
   login.id = "bob";
   expect(getBoard("bob", id)).toBeUndefined();
-  const missing = await renameBoardAction("no-such-board", { name: "Mine now" });
+  const missing = await updateBoardAction("no-such-board", { name: "Mine now" });
   expect(missing.error).toBeTruthy();
-  expect(await renameBoardAction(id, { name: "Mine now" })).toEqual(missing);
+  expect(await updateBoardAction(id, { name: "Mine now" })).toEqual(missing);
   expect(await deleteBoardAction(id)).toEqual(missing);
   expect(getBoard("ada", id)).toMatchObject({ name: "Private", userId: "ada" });
 });
@@ -54,7 +54,7 @@ it("ignores an owner sent by the browser", async () => {
 
 it("lets the owner rename and delete", async () => {
   const id = await create("Old");
-  expect(await renameBoardAction(id, { name: "New" })).toEqual({ id });
+  expect(await updateBoardAction(id, { name: "New" })).toEqual({ id });
   expect(getBoard("ada", id)!.name).toBe("New");
   expect(await deleteBoardAction(id)).toEqual({ id });
   expect(listBoards("ada")).toHaveLength(0);
@@ -64,12 +64,12 @@ it("refuses logged-out people and bad input", async () => {
   const id = await create("Safe");
   for (const bad of [{ name: " " }, { name: "x".repeat(81) }, {}, null]) {
     expect((await createBoardAction(bad)).error).toBeTruthy();
-    expect((await renameBoardAction(id, bad)).error).toBeTruthy();
+    expect((await updateBoardAction(id, bad)).error).toBeTruthy();
   }
   expect((await deleteBoardAction({ id })).error).toBeTruthy();
   login.id = null;
   expect((await createBoardAction({ name: "Nope" })).error).toBeTruthy();
-  expect((await renameBoardAction(id, { name: "Nope" })).error).toBeTruthy();
+  expect((await updateBoardAction(id, { name: "Nope" })).error).toBeTruthy();
   expect((await deleteBoardAction(id)).error).toBeTruthy();
   expect(db.select().from(board).all()).toMatchObject([{ name: "Safe" }]);
 });
