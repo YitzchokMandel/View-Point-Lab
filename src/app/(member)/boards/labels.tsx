@@ -62,8 +62,8 @@ export function LabelFilter({ labels, picked, onChange }: FilterProps) {
   );
 }
 
-/** Picks labels for one card, and manages the board's labels. */
-export function CardLabels({ card, boardId, labels }: { card: Card; boardId: string; labels: Label[] }) {
+/** Picks labels for one card and, if allowed, manages the board's labels. */
+export function CardLabels({ card, boardId, labels, canManage }: { card: Card; boardId: string; labels: Label[]; canManage: boolean }) {
   const [on, showToggle] = useOptimistic(card.labelIds, toggled);
   const [editing, setEditing] = useState<string | null>(null); // A label's ID, or "new".
   const { run, message } = useRun();
@@ -83,14 +83,16 @@ export function CardLabels({ card, boardId, labels }: { card: Card; boardId: str
                 run(() => setCardLabelAction(card.id, { labelId: l.id, on: !on.includes(l.id) }), { show: () => showToggle(l.id) })
               }
             />
-            <button type="button" className="icon-btn" title="Edit label" aria-label={`Edit label ${l.name}`} onClick={() => setEditing(l.id)}>
-              <Pencil aria-hidden className="size-4" />
-            </button>
+            {canManage && (
+              <button type="button" className="icon-btn" title="Edit label" aria-label={`Edit label ${l.name}`} onClick={() => setEditing(l.id)}>
+                <Pencil aria-hidden className="size-4" />
+              </button>
+            )}
           </li>
         ))}
       </ul>
       {message}
-      {editing === "new" || label ? (
+      {!canManage ? null : editing === "new" || label ? (
         <LabelForm key={editing} boardId={boardId} label={label} onClose={() => setEditing(null)} />
       ) : (
         <button type="button" className="btn-quiet" onClick={() => setEditing("new")}>

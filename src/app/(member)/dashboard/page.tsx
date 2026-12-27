@@ -7,7 +7,6 @@ import { getAccess } from "@/lib/billing";
 import { type Board, listBoards } from "@/lib/boards";
 import { getDueCards } from "@/lib/card-details";
 import { requireUser } from "@/lib/session";
-import { showsDueTimes } from "@/lib/settings";
 import { listSharedBoards } from "@/lib/sharing";
 import { CreateBoardForm } from "../boards/forms";
 import { DueSoon } from "./due-soon";
@@ -15,7 +14,7 @@ import { PaymentPending } from "./payment-pending";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-function BoardTile({ board, owner }: { board: Board; owner?: string }) {
+function BoardTile({ board, owner, canEdit }: { board: Board; owner?: string; canEdit?: boolean }) {
   return (
     <li>
       <Link
@@ -29,7 +28,7 @@ function BoardTile({ board, owner }: { board: Board; owner?: string }) {
           <span className="text-accent"><LookIcon id={board.icon} /></span>
           <span className="min-w-0 wrap-anywhere">
             <span className="block font-semibold">{board.name}</span>
-            {owner && <span className="block text-sm text-muted">Shared by {owner}, view only</span>}
+            {owner && <span className="block text-sm text-muted">Shared by {owner}, {canEdit ? "can edit" : "view only"}</span>}
           </span>
         </span>
       </Link>
@@ -58,7 +57,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         )}
       </p>
       {checkout === "done" && access.plan === "free" && <PaymentPending />}
-      <DueSoon cards={getDueCards(user.id)} showTimes={showsDueTimes(user.id)} />
+      <DueSoon cards={getDueCards(user.id)} />
       <section className="mt-8">
         <h2 className="text-xl">Your boards</h2>
         {boards.length === 0 ? (
@@ -78,7 +77,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <section className="mt-10">
           <h2 className="text-xl">Shared with you</h2>
           <ul className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {shared.map((board) => <BoardTile key={board.id} board={board} owner={board.ownerName} />)}
+            {shared.map((board) => <BoardTile key={board.id} board={board} owner={board.ownerName} canEdit={board.role === "editor"} />)}
           </ul>
         </section>
       )}

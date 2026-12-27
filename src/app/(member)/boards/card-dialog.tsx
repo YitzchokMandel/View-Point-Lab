@@ -58,6 +58,7 @@ export function CardDialog({ title, onAsk, onClosed, children }: CardDialogProps
         </div>
         {children}
       </div>
+      <div role="status" data-updates />
     </dialog>
   );
 }

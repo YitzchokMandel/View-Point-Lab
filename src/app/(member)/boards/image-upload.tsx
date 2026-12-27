@@ -66,7 +66,7 @@ export function ImageUpload({ target, imageId }: { target: string; imageId: stri
           />
         )}
       </div>
-      <p className="text-sm text-muted">JPEG, PNG or WebP, up to {MAX_UPLOAD_MB} MB. Anyone you share the board with can see it.</p>
+      <p className="text-sm text-muted">JPEG, PNG or WebP, up to {MAX_UPLOAD_MB} MB. Everyone on this board can see it.</p>
       {error && <Notice tone="error">{error}</Notice>}
     </div>
   );

@@ -1,17 +1,22 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, getTableColumns, isNull, max } from "drizzle-orm";
+import { and, asc, desc, eq, max, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { board, card, cardLabel, checklistItem, image, label, list } from "@/db/schema";
+import { board, card, cardLabel, checklistItem, image, label, list, user } from "@/db/schema";
+import type { Action } from "@/config/roles";
+import { boardRows, can } from "./board-access";
+import { quote, record } from "./changes";
 
-// Every function takes the logged-in user's ID and only touches that person's
-// boards. Someone else's board looks exactly like one that doesn't exist.
+// Every function takes the logged-in user's ID. Reading and deleting a board here is for its
+// owner; other changes ask can() in board-access.ts. A refusal looks like a board that doesn't exist.
 const owned = (userId: string, id: string) => and(eq(board.id, id), eq(board.userId, userId));
 
 /** Undefined leaves a value as it is; null clears it. */
 type BoardInput = { name: string; cover?: string | null; icon?: string | null };
 type ListInput = { name: string; icon?: string | null };
 type CardInput = {
+  /** The version the person was looking at. Left out, it saves over any newer one. */
+  version?: number;
   title: string;
   listId: string;
   sticker?: string | null;
@@ -20,18 +25,12 @@ type CardInput = {
   dueTime?: string | null;
 };
 
-const boards = () =>
-  db
-    .select({ ...getTableColumns(board), coverImageId: image.id })
-    .from(board)
-    .leftJoin(image, and(eq(image.boardId, board.id), isNull(image.cardId)));
-
 export function listBoards(userId: string) {
-  return boards().where(eq(board.userId, userId)).orderBy(desc(board.createdAt)).all();
+  return boardRows().where(eq(board.userId, userId)).orderBy(desc(board.createdAt)).all();
 }
 
 export function getBoard(userId: string, id: string) {
-  return boards().where(owned(userId, id)).get();
+  return boardRows().where(owned(userId, id)).get();
 }
 
 export type Board = NonNullable<ReturnType<typeof getBoard>>;
@@ -40,35 +39,42 @@ export function createBoard(userId: string, input: BoardInput) {
   return db.insert(board).values({ ...input, id: randomUUID(), userId, createdAt: new Date() }).returning().get();
 }
 
-/** False if this person has no such board. */
+/** False if this person may not change its look. */
 export function updateBoard(userId: string, id: string, { name, cover, icon }: BoardInput) {
-  return db.update(board).set({ name, cover, icon }).where(owned(userId, id)).run().changes > 0;
+  if (!can(userId, id, "changeLook")) return false;
+  db.update(board).set({ name, cover, icon }).where(eq(board.id, id)).run();
+  record(userId, id, "changed the board's name or look");
+  return true;
 }
 
-/** False if this person has no such board. */
+/** For the owner only. */
 export function deleteBoard(userId: string, id: string) {
   return db.delete(board).where(owned(userId, id)).run().changes > 0;
 }
 
-// ---- Lists and cards. Ownership always comes from the board they sit on. ----
+// ---- Lists and cards. What someone may do always comes from the board they sit on. ----
 
-function getList(userId: string, id: string) {
-  return db
-    .select({ id: list.id, boardId: list.boardId })
-    .from(list)
-    .innerJoin(board, eq(list.boardId, board.id))
-    .where(and(eq(list.id, id), eq(board.userId, userId)))
-    .get();
+/** The list, if this person may do that on its board. */
+function getList(userId: string, id: string, action: Action) {
+  const found = db.select({ id: list.id, boardId: list.boardId, name: list.name }).from(list).where(eq(list.id, id)).get();
+  return found && can(userId, found.boardId, action) ? found : undefined;
 }
 
-export function getCard(userId: string, id: string) {
-  return db
-    .select({ id: card.id, listId: card.listId, boardId: list.boardId })
+/** The card, if this person may do that on its board. */
+export function getCard(userId: string, id: string, action: Action) {
+  const found = db
+    .select({ id: card.id, title: card.title, version: card.version, listId: card.listId, boardId: list.boardId })
     .from(card)
     .innerJoin(list, eq(card.listId, list.id))
-    .innerJoin(board, eq(list.boardId, board.id))
-    .where(and(eq(card.id, id), eq(board.userId, userId)))
+    .where(eq(card.id, id))
     .get();
+  return found && can(userId, found.boardId, action) ? found : undefined;
+}
+
+/** Notes who changed a card, and tells others on the board. */
+export function touch(userId: string, { id, boardId }: { id: string; boardId: string }, text: string) {
+  db.update(card).set({ changedBy: userId, changedAt: new Date() }).where(eq(card.id, id)).run();
+  record(userId, boardId, text);
 }
 
 function endOfList(listId: string) {
@@ -94,11 +100,15 @@ export function getLists(userId: string, boardId: string) {
       description: card.description,
       dueDate: card.dueDate,
       dueTime: card.dueTime,
+      version: card.version,
+      changedAt: card.changedAt,
+      changedBy: user.name,
       imageId: image.id,
     })
     .from(card)
     .innerJoin(list, eq(card.listId, list.id))
     .leftJoin(image, eq(image.cardId, card.id))
+    .leftJoin(user, eq(card.changedBy, user.id))
     .where(eq(list.boardId, boardId))
     .orderBy(asc(card.position))
     .all();
@@ -127,42 +137,62 @@ export function getLists(userId: string, boardId: string) {
 export type ListWithCards = ReturnType<typeof getLists>[number];
 export type Card = ListWithCards["cards"][number];
 
-/** The new list's ID, or undefined if this person has no such board. */
+/** The new list's ID, or undefined if this person may not add one. */
 export function createList(userId: string, boardId: string, { name, icon }: ListInput) {
-  if (!getBoard(userId, boardId)) return undefined;
+  if (!can(userId, boardId, "manageLists")) return undefined;
   const last = db.select({ at: max(list.position) }).from(list).where(eq(list.boardId, boardId)).get();
   const id = randomUUID();
   db.insert(list).values({ id, boardId, name, icon, position: (last?.at ?? 0) + 1 }).run();
+  record(userId, boardId, `added the list ${quote(name)}`);
   return id;
 }
 
 export function updateList(userId: string, id: string, { name, icon }: ListInput) {
-  if (!getList(userId, id)) return false;
-  return db.update(list).set({ name, icon }).where(eq(list.id, id)).run().changes > 0;
+  const found = getList(userId, id, "manageLists");
+  if (!found) return false;
+  db.update(list).set({ name, icon }).where(eq(list.id, id)).run();
+  record(userId, found.boardId, `changed the list ${quote(name)}`);
+  return true;
 }
 
-/** Also deletes the list's cards. */
+/** Also deletes the list's cards, so a list that holds any needs permission for both. */
 export function deleteList(userId: string, id: string) {
-  if (!getList(userId, id)) return false;
-  return db.delete(list).where(eq(list.id, id)).run().changes > 0;
+  const found = getList(userId, id, "manageLists");
+  if (!found) return false;
+  const holdsCards = !!db.select({ id: card.id }).from(card).where(eq(card.listId, id)).get();
+  if (holdsCards && !can(userId, found.boardId, "deleteCards")) {
+    return { error: "You can only delete empty lists on this board. Move the cards out first." };
+  }
+  db.delete(list).where(eq(list.id, id)).run();
+  record(userId, found.boardId, `deleted the list ${quote(found.name)}`);
+  return true;
 }
 
 /** The new card's ID, or undefined if this person has no such list. */
 export function createCard(userId: string, listId: string, title: string) {
-  if (!getList(userId, listId)) return undefined;
+  const target = getList(userId, listId, "editCards");
+  if (!target) return undefined;
   const id = randomUUID();
   db.insert(card).values({ id, listId, title, position: endOfList(listId) }).run();
+  touch(userId, { id, boardId: target.boardId }, `added ${quote(title)}`);
   return id;
 }
 
 /** Changes the card. A different list on the same board moves the card to the end of it. */
-export function updateCard(userId: string, id: string, { listId, ...input }: CardInput) {
-  const current = getCard(userId, id);
-  if (!current || getList(userId, listId)?.boardId !== current.boardId) return false;
+export function updateCard(userId: string, id: string, { listId, version, ...input }: CardInput) {
+  const current = getCard(userId, id, "editCards");
+  const target = getList(userId, listId, "editCards");
+  if (!current || target?.boardId !== current.boardId) return false;
+  if (version !== undefined && version !== current.version) {
+    return { error: "Someone changed this card while you had it open. Nothing has been saved yet.", clash: true as const };
+  }
   const move = listId === current.listId ? {} : { listId, position: endOfList(listId) };
   // A time means nothing without a date.
   const dueTime = input.dueDate === null ? null : input.dueTime;
-  return db.update(card).set({ ...input, dueTime, ...move }).where(eq(card.id, id)).run().changes > 0;
+  db.update(card).set({ ...input, dueTime, ...move, version: current.version + 1 }).where(eq(card.id, id)).run();
+  const title = quote(input.title);
+  touch(userId, current, target.id === current.listId ? `changed ${title}` : `moved ${title} to ${target.name}`);
+  return true;
 }
 
 /** Puts a card just before another one, or at the end of the list if that card is gone or null. */
@@ -171,8 +201,9 @@ export function moveCard(
   id: string,
   { listId, beforeId }: { listId: string; beforeId: string | null },
 ) {
-  const current = getCard(userId, id);
-  if (!current || getList(userId, listId)?.boardId !== current.boardId) return false;
+  const current = getCard(userId, id, "editCards");
+  const target = getList(userId, listId, "editCards");
+  if (!current || target?.boardId !== current.boardId) return false;
   if (beforeId === id) return true;
   db.transaction((tx) => {
     const order = tx
@@ -189,10 +220,19 @@ export function moveCard(
       tx.update(card).set({ listId, position: i + 1 }).where(eq(card.id, cardId)).run();
     });
   });
+  if (listId === current.listId) {
+    record(userId, current.boardId, `reordered cards in ${target.name}`);
+    return true;
+  }
+  db.update(card).set({ version: sql`${card.version} + 1` }).where(eq(card.id, id)).run();
+  touch(userId, current, `moved ${quote(current.title)} to ${target.name}`);
   return true;
 }
 
 export function deleteCard(userId: string, id: string) {
-  if (!getCard(userId, id)) return false;
-  return db.delete(card).where(eq(card.id, id)).run().changes > 0;
+  const found = getCard(userId, id, "deleteCards");
+  if (!found) return false;
+  db.delete(card).where(eq(card.id, id)).run();
+  record(userId, found.boardId, `deleted ${quote(found.title)}`);
+  return true;
 }

@@ -3,8 +3,10 @@ import { randomUUID } from "node:crypto";
 import { and, count, eq, isNull } from "drizzle-orm";
 import sharp from "sharp";
 import { db } from "@/db";
-import { board, boardViewer, image } from "@/db/schema";
-import { getBoard, getCard } from "./boards";
+import { board, image } from "@/db/schema";
+import { can, openBoard } from "./board-access";
+import { getCard, touch } from "./boards";
+import { quote, record } from "./changes";
 
 export const MAX_IMAGES = 100;
 const MAX_PIXELS = 50_000_000;
@@ -38,21 +40,27 @@ export async function cleanImage(file: Buffer) {
 
 export type ImageTarget = { boardId: string } | { cardId: string };
 
-/** The board and card a picture would go on, or undefined if they aren't this person's. */
+/** The board and card a picture is for, or undefined if this person may not change it. */
 export function findTarget(userId: string, target: ImageTarget) {
   if ("cardId" in target) {
-    const card = getCard(userId, target.cardId);
-    return card && { boardId: card.boardId, cardId: card.id };
+    const card = getCard(userId, target.cardId, "editCards");
+    return card && { boardId: card.boardId, cardId: card.id, title: card.title };
   }
-  const found = getBoard(userId, target.boardId);
-  return found && { boardId: found.id, cardId: null };
+  return can(userId, target.boardId, "changeLook") ? { boardId: target.boardId, cardId: null } : undefined;
 }
 
-/** Saves a cleaned picture in place of any earlier one. */
+function tell(userId: string, spot: NonNullable<ReturnType<typeof findTarget>>, did: "changed" | "removed") {
+  if (spot.cardId === null) record(userId, spot.boardId, `${did} the board's picture`);
+  else touch(userId, { id: spot.cardId, boardId: spot.boardId }, `${did} the picture on ${quote(spot.title)}`);
+}
+
+/** Saves a cleaned picture in place of any earlier one. It counts towards the board owner's limit. */
 export function saveImage(userId: string, target: ImageTarget, data: Buffer): { id: string } | "missing" | "full" {
   return db.transaction((tx) => {
     const spot = findTarget(userId, target);
     if (!spot) return "missing";
+    const { boardId, cardId } = spot;
+    const owner = tx.select({ id: board.userId }).from(board).where(eq(board.id, boardId)).get()!;
     tx.delete(image)
       .where(spot.cardId ? eq(image.cardId, spot.cardId) : and(eq(image.boardId, spot.boardId), isNull(image.cardId)))
       .run();
@@ -60,40 +68,28 @@ export function saveImage(userId: string, target: ImageTarget, data: Buffer): { 
       .select({ n: count() })
       .from(image)
       .innerJoin(board, eq(image.boardId, board.id))
-      .where(eq(board.userId, userId))
+      .where(eq(board.userId, owner.id))
       .get()!.n;
     // Only possible when adding, because replacing has just freed a place.
     if (used >= MAX_IMAGES) return "full";
     const id = randomUUID();
-    tx.insert(image).values({ id, ...spot, data, createdAt: new Date() }).run();
+    tx.insert(image).values({ id, boardId, cardId, data, createdAt: new Date() }).run();
+    tell(userId, spot, "changed");
     return { id };
   });
 }
 
-/** For the owner only. */
-export function getImage(userId: string, id: string) {
-  return db
-    .select({ id: image.id, data: image.data })
-    .from(image)
-    .innerJoin(board, eq(image.boardId, board.id))
-    .where(and(eq(image.id, id), eq(board.userId, userId)))
-    .get();
-}
-
-/** For showing only: also finds pictures on boards shared with this person. */
+/** The picture, for anyone who may see its board. */
 export function getVisibleImage(userId: string, id: string) {
-  return (
-    getImage(userId, id) ??
-    db
-      .select({ id: image.id, data: image.data })
-      .from(image)
-      .innerJoin(boardViewer, eq(boardViewer.boardId, image.boardId))
-      .where(and(eq(image.id, id), eq(boardViewer.userId, userId)))
-      .get()
-  );
+  const found = db.select().from(image).where(eq(image.id, id)).get();
+  return found && openBoard(userId, found.boardId) ? found : undefined;
 }
 
 export function deleteImage(userId: string, id: string) {
-  if (!getImage(userId, id)) return false;
-  return db.delete(image).where(eq(image.id, id)).run().changes > 0;
+  const found = db.select({ boardId: image.boardId, cardId: image.cardId }).from(image).where(eq(image.id, id)).get();
+  const spot = found && findTarget(userId, found.cardId ? { cardId: found.cardId } : { boardId: found.boardId });
+  if (!spot) return false;
+  db.delete(image).where(eq(image.id, id)).run();
+  tell(userId, spot, "removed");
+  return true;
 }

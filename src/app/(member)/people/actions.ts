@@ -13,9 +13,11 @@ import {
   removeFromBoard,
   removePerson,
   setBoards,
+  setRole,
+  setSwitches,
   unblockPerson,
 } from "@/lib/sharing";
-import { addPersonSchema, askSchema, boardIdsSchema } from "@/lib/validation";
+import { addPersonSchema, askSchema, seatSchema, seatsSchema, switchesSchema } from "@/lib/validation";
 
 // As with boards, "who is doing this" always comes from the login, never from the browser.
 
@@ -30,7 +32,7 @@ export async function askForAccessAction(data: unknown) {
 }
 
 export async function approveAction(personId: unknown, data: unknown) {
-  return change(personId, boardIdsSchema, data, approveRequest);
+  return change(personId, seatsSchema, data, approveRequest);
 }
 
 export async function declineAction(personId: unknown) {
@@ -42,7 +44,15 @@ export async function dropRequestAction(personId: unknown) {
 }
 
 export async function setBoardsAction(personId: unknown, data: unknown) {
-  return change(personId, boardIdsSchema, data, setBoards);
+  return change(personId, seatsSchema, data, setBoards);
+}
+
+export async function setRoleAction(personId: unknown, data: unknown) {
+  return change(personId, seatSchema, data, setRole);
+}
+
+export async function setSwitchesAction(boardId: unknown, data: unknown) {
+  return change(boardId, switchesSchema, data, setSwitches);
 }
 
 export async function removePersonAction(personId: unknown) {

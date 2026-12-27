@@ -1,4 +1,4 @@
-import type { Person } from "@/lib/sharing";
+import type { Person } from "@/lib/board-access";
 
 export function PersonName({ person }: { person: Person }) {
   return (

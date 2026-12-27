@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { COVERS } from "@/config/covers";
 import { COLORS, ICONS, STICKERS } from "@/config/looks";
+import { ROLES, type Role, type Switches } from "@/config/roles";
 import { isRealDay } from "./due";
 
 export const PASSWORD_MIN = 10;
@@ -85,6 +86,8 @@ export const cardSchema = z.object({
 /** Editing a card can also move it to another list. */
 export const cardEditSchema = cardSchema
   .extend({
+    /** What the person was looking at. Leaving it out saves over newer changes. */
+    version: z.coerce.number().int().optional(),
     listId: z.string(),
     sticker: choice(STICKERS.map((s) => s.id)),
     description: optionalText.refine(
@@ -114,11 +117,23 @@ const otherUsername = z
   .trim()
   .transform((v) => v.replace(/^@/, "").toLowerCase())
   .pipe(z.string().min(1, "Enter a username.").max(30, "That username is too long."));
-export const boardIdsSchema = z.object({ boardIds: z.array(z.string()).min(1, "Choose at least one board.").max(1000) });
+
+const role = z.enum(ROLES.map((r) => r.id));
+export const switchesSchema = z.object({
+  deleteCards: z.boolean(),
+  manageLists: z.boolean(),
+  manageLabels: z.boolean(),
+  changeLook: z.boolean(),
+});
+/** Someone's role on one board. The switches come along when it gets its first editor. */
+export const seatSchema = z.object({ boardId: z.string(), role, switches: switchesSchema.optional() });
+export type Seat = { boardId: string; role: Role; switches?: Switches };
+export const seatsSchema = z.object({ boards: z.array(seatSchema).min(1, "Choose at least one board.").max(1000) });
 
 export const findPersonSchema = z.object({ username: otherUsername });
-export const addPersonSchema = boardIdsSchema.extend({ username: otherUsername });
+export const addPersonSchema = seatsSchema.extend({ username: otherUsername });
 export const askSchema = findPersonSchema.extend({
+  role: role.default("viewer"),
   message: optionalText.refine((v) => !v || v.length <= 200, "Use 200 characters or fewer."),
 });
 
