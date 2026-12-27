@@ -1,21 +1,18 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { Field, useForm } from "@/components/form";
 import { authClient, errorMessage } from "@/lib/auth-client";
 import { PASSWORD_MIN, signUpSchema } from "@/lib/validation";
 
 export function SignUpForm() {
-  const router = useRouter();
   const { errors, busy, message, formProps } = useForm(signUpSchema, async (data) => {
     const { error } = await authClient.signUp.email({
       ...data,
       phone: data.phone ?? undefined,
       name: `${data.firstName} ${data.lastName}`,
-      callbackURL: "/choose-plan",
     });
     if (error) return { error: errorMessage(error) };
-    router.push("/verify-email");
+    window.location.assign("/choose-plan");
   });
 
   return (

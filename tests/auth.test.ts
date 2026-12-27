@@ -33,31 +33,26 @@ const cookieOf = (r: Response) => r.headers.getSetCookie().map((c) => c.split(";
 const lastLink = () => emails.at(-1)!.text.match(/http\S+/)![0];
 const loggedIn = async (cookie: string) => !!(await (await call("/get-session", undefined, cookie)).json());
 
-async function signUpAndVerify() {
-  expect((await call("/sign-up/email", person)).status).toBe(200);
-  return cookieOf(await call(lastLink()));
+async function signUp() {
+  const response = await call("/sign-up/email", person);
+  expect(response.status).toBe(200);
+  return cookieOf(response);
 }
 
-it("signs up, saves clean details, and requires confirmation before login", async () => {
-  expect((await call("/sign-up/email", person)).status).toBe(200);
+it("signs up, saves clean details, and logs in at once without any email", async () => {
+  const cookie = await signUp();
+  expect(await loggedIn(cookie)).toBe(true);
+  expect(emails).toHaveLength(0);
   expect(db.select().from(user).get()).toMatchObject({
-    name: "Ada Lovelace", email: "ada@example.com", username: "ada_l", displayUsername: "Ada_L",
-    phone: null, emailVerified: false,
+    name: "Ada Lovelace", email: "ada@example.com", username: "ada_l", displayUsername: "Ada_L", phone: null,
   });
   expect(db.select().from(account).get()!.password).not.toContain(person.password);
-
-  const early = await call("/sign-in/username", { username: "ada_l", password: person.password });
-  expect(early.status).toBe(403);
-  expect(emails).toHaveLength(2);
-  expect(lastLink()).toContain("callbackURL=%2Fchoose-plan");
-
-  const verified = await call(lastLink());
-  expect(verified.headers.get("location")).toBe("/choose-plan");
-  expect(await loggedIn(cookieOf(verified))).toBe(true);
+  expect((await call("/sign-in/username", { username: "ada_l", password: person.password })).status).toBe(200);
+  expect(emails).toHaveLength(0);
 });
 
 it("logs in by username or email in any capitals, with identical failures", async () => {
-  await signUpAndVerify();
+  await signUp();
   expect((await call("/sign-in/username", { username: "ADA_L", password: person.password })).status).toBe(200);
   expect((await call("/sign-in/email", { email: "ADA@example.com", password: person.password })).status).toBe(200);
   const wrong = await call("/sign-in/email", { email: person.email, password: "wrong password" });
@@ -74,20 +69,15 @@ it("checks every field on the server", async () => {
   expect(db.select().from(user).all()).toHaveLength(0);
 });
 
-it("refuses a taken username, and hides that an email is taken", async () => {
-  await signUpAndVerify();
-  const sameName = await call("/sign-up/email", { ...person, email: "other@example.com", username: "ADA_l" });
-  expect(sameName.status).toBe(400);
-  const sameEmail = await call("/sign-up/email", { ...person, username: "other1" });
-  const fresh = await call("/sign-up/email", { ...person, username: "other2", email: "new@example.com" });
-  expect(sameEmail.status).toBe(fresh.status);
-  expect(Object.keys((await sameEmail.json()).user)).toEqual(Object.keys((await fresh.json()).user));
-  expect(emails.some((e) => e.to === "ada@example.com" && e.subject.includes("already have"))).toBe(true);
-  expect(db.select().from(user).all()).toHaveLength(2);
+it("refuses a taken username or email", async () => {
+  await signUp();
+  expect((await call("/sign-up/email", { ...person, email: "other@example.com", username: "ADA_l" })).status).toBe(400);
+  expect((await call("/sign-up/email", { ...person, username: "other1" })).status).toBe(422);
+  expect(db.select().from(user).all()).toHaveLength(1);
 });
 
 it("resets a password once and logs out old sessions", async () => {
-  const cookie = await signUpAndVerify();
+  const cookie = await signUp();
   const known = await call("/request-password-reset", { email: person.email, redirectTo: "/reset-password" });
   const token = new URL(lastLink()).pathname.split("/").at(-1)!;
   const unknown = await call("/request-password-reset", { email: "nobody@example.com", redirectTo: "/reset-password" });
@@ -102,7 +92,7 @@ it("resets a password once and logs out old sessions", async () => {
 });
 
 it("edits the profile and username, and ignores fields people may not set", async () => {
-  const cookie = await signUpAndVerify();
+  const cookie = await signUp();
   const update = (body: object) => call("/update-user", body, cookie);
   expect((await update({ firstName: "Grace", lastName: "Hopper", phone: "+1 555 010 9999", name: "x", image: "y" })).status).toBe(200);
   expect((await update({ username: "Grace.H" })).status).toBe(200);
@@ -113,15 +103,25 @@ it("edits the profile and username, and ignores fields people may not set", asyn
   expect(db.select().from(user).get()!.phone).toBeNull();
 });
 
-it("changes email only after both addresses confirm", async () => {
-  const cookie = await signUpAndVerify();
+it("changes email only after the link is opened", async () => {
+  const cookie = await signUp();
   await call("/change-email", { newEmail: "new@example.com", callbackURL: "/account?email=confirmed" }, cookie);
+  expect(emails.at(-1)!.to).toBe("new@example.com");
+  expect(db.select().from(user).get()!.email).toBe("ada@example.com");
+  await call(lastLink(), undefined, cookie);
+  expect(db.select().from(user).get()!.email).toBe("new@example.com");
+});
+
+it("asks the current address first when it is already confirmed", async () => {
+  const cookie = await signUp();
+  db.update(user).set({ emailVerified: true }).run();
+  await call("/change-email", { newEmail: "new@example.com" }, cookie);
   expect(emails.at(-1)!.to).toBe("ada@example.com");
   await call(lastLink(), undefined, cookie);
   expect(db.select().from(user).get()!.email).toBe("ada@example.com");
   expect(emails.at(-1)!.to).toBe("new@example.com");
   await call(lastLink(), undefined, cookie);
-  expect(db.select().from(user).get()).toMatchObject({ email: "new@example.com", emailVerified: true });
+  expect(db.select().from(user).get()!.email).toBe("new@example.com");
 });
 
 it("limits repeated login attempts", async () => {
@@ -133,7 +133,7 @@ it("limits repeated login attempts", async () => {
 });
 
 it("guards checkout against strangers, other sites and bad plans", async () => {
-  const cookie = await signUpAndVerify();
+  const cookie = await signUp();
   const buy = (headers: Record<string, string>, body: object) =>
     checkout(new Request(`${ORIGIN}/api/checkout`, { method: "POST", headers, body: JSON.stringify(body) }));
   const ok = { plan: "pro", billing: "monthly" };

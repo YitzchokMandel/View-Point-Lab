@@ -57,7 +57,7 @@ export function EmailForm({ email }: { email: string }) {
     if (data.email === email) return { error: "That's already your email address." };
     const { error } = await authClient.changeEmail({ newEmail: data.email, callbackURL: "/account?email=confirmed" });
     if (error) return { error: errorMessage(error) };
-    return { success: `Check ${email} for a link to approve the change. After that, confirm the new address too.` };
+    return { success: "Check your email for a link to finish the change." };
   });
   return (
     <form {...formProps} className="space-y-5">

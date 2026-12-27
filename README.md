@@ -9,7 +9,7 @@ Accounts, login and payments for Tralo.
    `BETTER_AUTH_SECRET`. (On the computer where this was built, both are already done.)
 3. Run `npm run dev` and open http://localhost:3000
 
-Emails are not really sent yet. They appear in the terminal, so after signing up, copy the link from there.
+Emails are not really sent yet. They appear in the terminal, so copy password-reset links from there.
 
 ## Turn on test payments
 
@@ -48,7 +48,9 @@ After changing `src/db/schema.ts`, run `npm run db:generate`. The site updates t
 ## Before launch
 
 - [ ] Real plan names, prices and features
-- [ ] An email service, connected in `src/lib/email.ts`
+- [ ] An email service, connected in `src/lib/email.ts`. Password resets need it.
+- [ ] Consider turning email confirmation on (`requireEmailVerification` in `src/lib/auth.ts`). While it's off, a typo in
+      an email address means that person can't reset their password.
 - [ ] Hosting with HTTPS, with `APP_URL` set to the real address and a new `BETTER_AUTH_SECRET`
 - [ ] A hosted database with backups. The current one is a file, `data/tralo.db`, and most hosts don't keep files.
 - [ ] Set Better Auth's `advanced.ipAddress` option for your host, so login limits can't be dodged with a fake address

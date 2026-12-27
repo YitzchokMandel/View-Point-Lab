@@ -51,7 +51,8 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: true,
+    // People can log in right after signing up, without confirming their email.
+    requireEmailVerification: false,
     minPasswordLength: PASSWORD_MIN,
     maxPasswordLength: PASSWORD_MAX,
     resetPasswordTokenExpiresIn: 60 * 60,
@@ -63,36 +64,24 @@ export const auth = betterAuth({
         text: `Choose a new password here. The link works once and expires in 1 hour:\n${url}\n\nIf you didn't ask for this, you can ignore it.`,
       });
     },
-    // The sign-up page can't reveal that an address is taken, so tell its owner.
-    onExistingUserSignUp: async ({ user }) => {
-      await sendEmail({
-        to: user.email,
-        subject: "You already have a Tralo account",
-        text: `Someone tried to sign up with this email address, but it already has an account.\n\nLog in: ${APP_URL}/login\nForgot your password? ${APP_URL}/forgot-password`,
-      });
-    },
   },
 
+  // Only used when someone changes their email address, never at sign-up.
   emailVerification: {
-    sendOnSignUp: true,
-    sendOnSignIn: true,
-    autoSignInAfterVerification: true,
+    sendOnSignUp: false,
+    sendOnSignIn: false,
     expiresIn: 60 * 60,
     sendVerificationEmail: async ({ user, url }) => {
-      const link = new URL(url);
-      if (link.searchParams.get("callbackURL") === "/") {
-        link.searchParams.set("callbackURL", "/choose-plan");
-      }
       await sendEmail({
         to: user.email,
-        subject: "Confirm your email address for Tralo",
-        text: `Confirm your email address here. The link expires in 1 hour:\n${link}`,
+        subject: "Confirm your new Tralo email address",
+        text: `Confirm your new email address here. The link expires in 1 hour:\n${url}`,
       });
     },
   },
 
   plugins: [username({ minUsernameLength: 3, maxUsernameLength: 30 })],
-  disabledPaths: ["/is-username-available"],
+  disabledPaths: ["/is-username-available", "/send-verification-email"],
 
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
@@ -132,7 +121,6 @@ export const auth = betterAuth({
       "/sign-up/email": { window: 60, max: 5 },
       "/request-password-reset": { window: 60, max: 3 },
       "/reset-password": { window: 60, max: 5 },
-      "/send-verification-email": { window: 60, max: 3 },
       "/change-email": { window: 60, max: 3 },
       "/change-password": { window: 60, max: 5 },
     },

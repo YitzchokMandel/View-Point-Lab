@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Notice } from "@/components/form";
 import { planName } from "@/config/plans";
 import { getAccess, getStripe, hasOpenSubscription } from "@/lib/billing";
@@ -10,9 +9,7 @@ import { PlanPicker } from "./plan-picker";
 export const metadata: Metadata = { title: "Choose a plan" };
 
 export default async function ChoosePlanPage({ searchParams }: PageProps<"/choose-plan">) {
-  const { error, checkout } = await searchParams;
-  // Expired confirmation links land here.
-  if (error) redirect("/verify-email?error=link");
+  const { checkout } = await searchParams;
   const user = await requireUser();
   const access = getAccess(user.id);
   const subscribed = hasOpenSubscription(user.id);

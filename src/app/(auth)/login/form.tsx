@@ -20,9 +20,6 @@ export function LoginForm() {
       window.location.assign("/dashboard");
       return;
     }
-    if (error.code === "EMAIL_NOT_VERIFIED") {
-      return { error: "Confirm your email address first. We just sent you a new link." };
-    }
     if (error.status === 429 || error.status >= 500) return { error: errorMessage(error) };
     // The same message every time, so nobody can test which accounts exist.
     return { error: "That username, email or password isn't right." };
