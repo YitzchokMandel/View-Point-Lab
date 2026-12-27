@@ -43,6 +43,13 @@
       "when": 1798396749795,
       "tag": "0005_colors_to_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798398545646,
+      "tag": "0006_sharing",
+      "breakpoints": true
     }
   ]
 }

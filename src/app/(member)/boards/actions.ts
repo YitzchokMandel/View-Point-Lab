@@ -24,6 +24,7 @@ import {
   updateItem,
   updateLabel,
 } from "@/lib/card-details";
+import { change, LOGGED_OUT, type Result } from "@/lib/change";
 import { getSession } from "@/lib/session";
 import {
   boardSchema,
@@ -41,9 +42,6 @@ import {
 // Anyone can call these directly, so each one checks the login and its input.
 // The owner always comes from the session, never from the browser.
 
-type Result = { error: string } | { error?: undefined; id: string };
-
-const LOGGED_OUT = { error: "Log in and try again." };
 const NOT_FOUND = { error: "We can't find that board. It may have been deleted." };
 
 export async function createBoardAction(data: unknown): Promise<Result> {
@@ -75,28 +73,6 @@ export async function deleteBoardAction(id: unknown): Promise<Result> {
 }
 
 // ---- Lists and cards ----
-
-const GONE = { error: "We can't find that. It may have been deleted, so refresh the page." };
-
-/** Shared steps: check the login, the ID and the input, make the change, then refresh the page. */
-async function change<T>(
-  id: unknown,
-  schema: z.ZodType<T>,
-  data: unknown,
-  run: (userId: string, id: string, input: T) => boolean | { error: string },
-): Promise<Result> {
-  const session = await getSession();
-  if (!session) return LOGGED_OUT;
-  const target = z.string().safeParse(id);
-  if (!target.success) return GONE;
-  const input = schema.safeParse(data);
-  if (!input.success) return { error: input.error.issues[0].message };
-  const done = run(session.user.id, target.data, input.data);
-  if (!done) return GONE;
-  if (done !== true) return done;
-  refresh();
-  return { id: target.data };
-}
 
 export async function createListAction(boardId: unknown, data: unknown) {
   return change(boardId, listSchema, data, (user, id, input) => !!createList(user, id, input));

@@ -1,22 +1,27 @@
-import { ArrowLeft, Lock, Settings } from "lucide-react";
+import { ArrowLeft, Lock, Settings, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BoardCover, LookIcon } from "@/components/look";
-import { getBoard, getLists } from "@/lib/boards";
+import { getLists } from "@/lib/boards";
 import { getLabels } from "@/lib/card-details";
 import { requireUser } from "@/lib/session";
 import { showsDueTimes } from "@/lib/settings";
+import { listViewers, openBoard } from "@/lib/sharing";
 import { BoardSettingsForm, DeleteBoardButton } from "../forms";
 import { ImageUpload } from "../image-upload";
 import { Lists } from "../lists";
+import { ShareBoard, ViewerNotice } from "../share";
 
 export const metadata: Metadata = { title: "Board" };
 
 export default async function BoardPage({ params, searchParams }: PageProps<"/boards/[id]">) {
   const user = await requireUser();
-  const board = getBoard(user.id, (await params).id);
-  if (!board) notFound();
+  const opened = openBoard(user.id, (await params).id);
+  if (!opened) notFound();
+  const { board } = opened;
+  const isOwner = opened.role === "owner";
+  const viewers = isOwner ? listViewers(user.id).filter((v) => v.boardIds.includes(board.id)) : [];
   const { card } = await searchParams;
 
   return (
@@ -33,28 +38,49 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/bo
           <h1 className="min-w-0 text-3xl wrap-anywhere">{board.name}</h1>
         </div>
       </div>
-      <p className="mt-3 flex items-center gap-2 text-muted">
-        <Lock aria-hidden className="size-4 shrink-0" />Only you can see this board. Click a card to open it, or drag it to move it.
-      </p>
+      {isOwner ? (
+        <p className="mt-3 flex items-center gap-2 text-muted">
+          {viewers.length > 0 ? <Users aria-hidden className="size-4 shrink-0" /> : <Lock aria-hidden className="size-4 shrink-0" />}
+          <span>
+            {viewers.length === 0
+              ? "Only you can see this board."
+              : `Shared with ${viewers.length} ${viewers.length === 1 ? "person" : "people"}, view only.`}{" "}
+            Click a card to open it, or drag it to move it.
+          </span>
+        </p>
+      ) : (
+        <ViewerNotice boardId={board.id} boardName={board.name} owner={opened.owner} />
+      )}
       <Lists
         boardId={board.id}
-        lists={getLists(user.id, board.id)}
-        labels={getLabels(user.id, board.id)}
-        showTimes={showsDueTimes(user.id)}
+        lists={getLists(board.userId, board.id)}
+        labels={getLabels(board.userId, board.id)}
+        showTimes={showsDueTimes(board.userId)}
+        readOnly={!isOwner}
         startCardId={typeof card === "string" ? card : undefined}
       />
-      <details className="panel mt-8 p-6">
-        <summary className="font-medium">
-          <Settings aria-hidden className="mr-2 inline size-5 align-text-bottom" />Board settings
-        </summary>
-        <div className="mt-6 space-y-8">
-          <BoardSettingsForm board={board} />
-          <ImageUpload target={`board=${board.id}`} imageId={board.coverImageId} />
-          <div className="border-t border-line pt-6">
-            <DeleteBoardButton id={board.id} name={board.name} />
-          </div>
-        </div>
-      </details>
+      {isOwner && (
+        <>
+          <details className="panel mt-8 p-6">
+            <summary className="font-medium">
+              <Users aria-hidden className="mr-2 inline size-5 align-text-bottom" />Share
+            </summary>
+            <ShareBoard boardId={board.id} viewers={viewers} />
+          </details>
+          <details className="panel mt-5 p-6">
+            <summary className="font-medium">
+              <Settings aria-hidden className="mr-2 inline size-5 align-text-bottom" />Board settings
+            </summary>
+            <div className="mt-6 space-y-8">
+              <BoardSettingsForm board={board} />
+              <ImageUpload target={`board=${board.id}`} imageId={board.coverImageId} />
+              <div className="border-t border-line pt-6">
+                <DeleteBoardButton id={board.id} name={board.name} />
+              </div>
+            </div>
+          </details>
+        </>
+      )}
     </>
   );
 }

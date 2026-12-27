@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Plus, Trash2, X } from "lucide-react";
+import { Check, type LucideIcon, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Field, Notice, useForm } from "@/components/form";
@@ -62,12 +62,13 @@ export function DeleteBoardButton({ id, name }: { id: string; name: string }) {
 
 type DeleteButtonProps = {
   label: string;
+  icon?: LucideIcon;
   question: string;
   remove: () => Promise<{ error?: string }>;
   onDeleted?: () => void;
 };
 
-export function DeleteButton({ label, question, remove, onDeleted }: DeleteButtonProps) {
+export function DeleteButton({ label, icon: Picture = Trash2, question, remove, onDeleted }: DeleteButtonProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -88,7 +89,7 @@ export function DeleteButton({ label, question, remove, onDeleted }: DeleteButto
   return (
     <div className="space-y-3">
       <button type="button" className="btn-quiet" disabled={busy} onClick={onClick}>
-        <Trash2 aria-hidden className="size-5" />
+        <Picture aria-hidden className="size-5" />
         {busy ? "One moment…" : label}
       </button>
       {error && <Notice tone="error">{error}</Notice>}

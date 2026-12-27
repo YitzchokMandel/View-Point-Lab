@@ -4,21 +4,45 @@ import Link from "next/link";
 import { BoardCover, LookIcon } from "@/components/look";
 import { PAYMENTS_ENABLED, planName } from "@/config/plans";
 import { getAccess } from "@/lib/billing";
-import { listBoards } from "@/lib/boards";
+import { type Board, listBoards } from "@/lib/boards";
 import { getDueCards } from "@/lib/card-details";
 import { requireUser } from "@/lib/session";
 import { showsDueTimes } from "@/lib/settings";
+import { listSharedBoards } from "@/lib/sharing";
 import { CreateBoardForm } from "../boards/forms";
 import { DueSoon } from "./due-soon";
 import { PaymentPending } from "./payment-pending";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
+function BoardTile({ board, owner }: { board: Board; owner?: string }) {
+  return (
+    <li>
+      <Link
+        href={`/boards/${board.id}`}
+        className="panel block h-full overflow-hidden transition hover:border-accent motion-safe:hover:-translate-y-1"
+      >
+        <span className="relative block h-32">
+          <BoardCover board={board} sizes="(min-width: 1024px) 23rem, (min-width: 640px) 50vw, 100vw" />
+        </span>
+        <span className="flex items-center gap-3 p-4">
+          <span className="text-accent"><LookIcon id={board.icon} /></span>
+          <span className="min-w-0 wrap-anywhere">
+            <span className="block font-semibold">{board.name}</span>
+            {owner && <span className="block text-sm text-muted">Shared by {owner}, view only</span>}
+          </span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const user = await requireUser();
   const { checkout } = await searchParams;
   const access = getAccess(user.id);
   const boards = listBoards(user.id);
+  const shared = listSharedBoards(user.id);
 
   return (
     <>
@@ -45,24 +69,19 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         ) : (
           <ul className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {boards.map((board) => (
-              <li key={board.id}>
-                <Link
-                  href={`/boards/${board.id}`}
-                  className="panel block h-full overflow-hidden transition hover:border-accent motion-safe:hover:-translate-y-1"
-                >
-                  <span className="relative block h-32">
-                    <BoardCover board={board} sizes="(min-width: 1024px) 23rem, (min-width: 640px) 50vw, 100vw" />
-                  </span>
-                  <span className="flex items-center gap-3 p-4 font-semibold">
-                    <span className="text-accent"><LookIcon id={board.icon} /></span>
-                    <span className="min-w-0 wrap-anywhere">{board.name}</span>
-                  </span>
-                </Link>
-              </li>
+              <BoardTile key={board.id} board={board} />
             ))}
           </ul>
         )}
       </section>
+      {shared.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-xl">Shared with you</h2>
+          <ul className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {shared.map((board) => <BoardTile key={board.id} board={board} owner={board.ownerName} />)}
+          </ul>
+        </section>
+      )}
       <section className="panel mt-10 p-6">
         <h2 className="mb-5 text-xl">Create a board</h2>
         <CreateBoardForm />
