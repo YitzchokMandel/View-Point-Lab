@@ -108,6 +108,20 @@ export const itemSchema = z.object({ text: itemText });
 export const itemEditSchema = z.union([itemSchema, z.object({ done: z.boolean() })]);
 export const itemMoveSchema = z.object({ by: z.union([z.literal(-1), z.literal(1)]) });
 
+/** Someone else's username, with or without the @. */
+const otherUsername = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/^@/, "").toLowerCase())
+  .pipe(z.string().min(1, "Enter a username.").max(30, "That username is too long."));
+export const boardIdsSchema = z.object({ boardIds: z.array(z.string()).min(1, "Choose at least one board.").max(1000) });
+
+export const findPersonSchema = z.object({ username: otherUsername });
+export const addPersonSchema = boardIdsSchema.extend({ username: otherUsername });
+export const askSchema = findPersonSchema.extend({
+  message: optionalText.refine((v) => !v || v.length <= 200, "Use 200 characters or fewer."),
+});
+
 export const dueSettingSchema = z.object({ dueDates: z.enum(["date", "time"]) });
 
 /** Where a dragged card was dropped. A null beforeId means the end of the list. */

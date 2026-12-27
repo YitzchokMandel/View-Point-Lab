@@ -13,6 +13,7 @@ type CardItemProps = {
   boardId: string;
   labels: Label[];
   showTimes: boolean;
+  readOnly: boolean;
   /** In a finished list. */
   done: boolean;
   dragged: boolean;
@@ -23,13 +24,13 @@ type CardItemProps = {
   onDragEnd: () => void;
 };
 
-export function CardItem({ card, boardId, labels, showTimes, done, dragged, dropHere, onOpen, onDragStart, onDragEnd }: CardItemProps) {
+export function CardItem({ card, boardId, labels, showTimes, readOnly, done, dragged, dropHere, onOpen, onDragStart, onDragEnd }: CardItemProps) {
   const sticker = STICKERS.find((s) => s.id === card.sticker);
   const ticked = card.checklist.filter((item) => item.done).length;
   return (
     <li
       data-card={card.id}
-      draggable
+      draggable={!readOnly}
       onClick={onOpen}
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = "move";

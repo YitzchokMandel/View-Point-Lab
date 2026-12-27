@@ -38,7 +38,8 @@ Never share the keys in `.env.local` or put them in a chat, an email or GitHub.
 | What | Where |
 | --- | --- |
 | Plans, prices, what a one-time payment buys | `src/config/plans.ts` |
-| Boards, lists and cards (each person only sees their own) | `src/lib/boards.ts`, `src/app/(member)/boards` |
+| Boards, lists and cards (only the owner can change them) | `src/lib/boards.ts`, `src/app/(member)/boards` |
+| Sharing: who can view, ask, decline and block | `src/lib/sharing.ts`, `src/app/(member)/people` |
 | Labels, checklists and due dates | `src/lib/card-details.ts`, `src/lib/due.ts` |
 | Icons, stickers and label colors | `src/config/looks.ts`, and `src/components/look.tsx` for icons |
 | Board photos | `src/config/covers.ts` and `public/covers` (keep `CREDITS.md` up to date) |

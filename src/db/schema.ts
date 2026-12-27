@@ -197,6 +197,53 @@ export const image = sqliteTable(
   (t) => [index("image_board_idx").on(t.boardId)],
 );
 
+// ---- Sharing. Viewers can only look; changing anything is for the board's owner. ----
+
+export const boardViewer = sqliteTable(
+  "board_viewer",
+  {
+    boardId: text("board_id")
+      .notNull()
+      .references(() => board.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: date("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.boardId, t.userId] }), index("board_viewer_user_idx").on(t.userId)],
+);
+
+/** Someone asking to see another person's boards. Approving it deletes it. */
+export const accessRequest = sqliteTable(
+  "access_request",
+  {
+    fromId: text("from_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    toId: text("to_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    message: text("message"),
+    status: text("status", { enum: ["waiting", "declined"] }).notNull(),
+    createdAt: date("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.fromId, t.toId] }), index("access_request_to_idx").on(t.toId)],
+);
+
+export const block = sqliteTable(
+  "block",
+  {
+    blockerId: text("blocker_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    blockedId: text("blocked_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: date("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index("block_blocked_idx").on(t.blockedId)],
+);
+
 // ---- Payments. Card details are never stored here, only Stripe's IDs. ----
 
 export const billingCustomer = sqliteTable("billing_customer", {

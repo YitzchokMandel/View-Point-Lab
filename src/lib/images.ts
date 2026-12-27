@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, count, eq, isNull } from "drizzle-orm";
 import sharp from "sharp";
 import { db } from "@/db";
-import { board, image } from "@/db/schema";
+import { board, boardViewer, image } from "@/db/schema";
 import { getBoard, getCard } from "./boards";
 
 export const MAX_IMAGES = 100;
@@ -70,6 +70,7 @@ export function saveImage(userId: string, target: ImageTarget, data: Buffer): { 
   });
 }
 
+/** For the owner only. */
 export function getImage(userId: string, id: string) {
   return db
     .select({ id: image.id, data: image.data })
@@ -77,6 +78,19 @@ export function getImage(userId: string, id: string) {
     .innerJoin(board, eq(image.boardId, board.id))
     .where(and(eq(image.id, id), eq(board.userId, userId)))
     .get();
+}
+
+/** For showing only: also finds pictures on boards shared with this person. */
+export function getVisibleImage(userId: string, id: string) {
+  return (
+    getImage(userId, id) ??
+    db
+      .select({ id: image.id, data: image.data })
+      .from(image)
+      .innerJoin(boardViewer, eq(boardViewer.boardId, image.boardId))
+      .where(and(eq(image.id, id), eq(boardViewer.userId, userId)))
+      .get()
+  );
 }
 
 export function deleteImage(userId: string, id: string) {
