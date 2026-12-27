@@ -1,0 +1,131 @@
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+const date = (name: string) => integer(name, { mode: "timestamp_ms" });
+
+// ---- Accounts and sessions (used by Better Auth) ----
+
+export const user = sqliteTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  phone: text("phone"),
+  // Stored in lower case, so uniqueness ignores capitals.
+  email: text("email").notNull().unique(),
+  emailVerified: integer("email_verified", { mode: "boolean" }).notNull().default(false),
+  username: text("username").unique(),
+  displayUsername: text("display_username"),
+  image: text("image"),
+  createdAt: date("created_at").notNull(),
+  updatedAt: date("updated_at").notNull(),
+});
+
+export const session = sqliteTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull().unique(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: date("expires_at").notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: date("created_at").notNull(),
+    updatedAt: date("updated_at").notNull(),
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+);
+
+export const account = sqliteTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: date("access_token_expires_at"),
+    refreshTokenExpiresAt: date("refresh_token_expires_at"),
+    scope: text("scope"),
+    /** A one-way hash, never the password itself. */
+    password: text("password"),
+    createdAt: date("created_at").notNull(),
+    updatedAt: date("updated_at").notNull(),
+  },
+  (t) => [index("account_user_idx").on(t.userId)],
+);
+
+export const verification = sqliteTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: date("expires_at").notNull(),
+    createdAt: date("created_at").notNull(),
+    updatedAt: date("updated_at").notNull(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+export const rateLimit = sqliteTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: integer("last_request").notNull(),
+});
+
+// ---- Payments. Card details are never stored here, only Stripe's IDs. ----
+
+export const billingCustomer = sqliteTable("billing_customer", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  stripeCustomerId: text("stripe_customer_id").notNull().unique(),
+});
+
+export const subscription = sqliteTable(
+  "subscription",
+  {
+    /** Stripe subscription ID. */
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    plan: text("plan").notNull(),
+    status: text("status").notNull(),
+    currentPeriodEnd: date("current_period_end"),
+    /** Set when the customer has cancelled but still has paid time left. */
+    cancelAt: date("cancel_at"),
+  },
+  (t) => [index("subscription_user_idx").on(t.userId)],
+);
+
+export const purchase = sqliteTable(
+  "purchase",
+  {
+    /** Stripe Checkout session ID. */
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    plan: text("plan").notNull(),
+    paymentIntentId: text("payment_intent_id").unique(),
+    /** Null means lifetime access. */
+    expiresAt: date("expires_at"),
+    refunded: integer("refunded", { mode: "boolean" }).notNull().default(false),
+    createdAt: date("created_at").notNull(),
+  },
+  (t) => [index("purchase_user_idx").on(t.userId)],
+);
+
+/** Remembers handled Stripe messages, so a repeated one changes nothing. */
+export const stripeEvent = sqliteTable("stripe_event", {
+  id: text("id").primaryKey(),
+  processedAt: date("processed_at").notNull(),
+});
