@@ -1,13 +1,16 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, isNotNull, max } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, max, or } from "drizzle-orm";
 import { db } from "@/db";
-import { board, card, cardLabel, checklistItem, label, list } from "@/db/schema";
-import { getBoard, getCard } from "./boards";
+import { board, boardViewer, card, cardLabel, checklistItem, label, list, user } from "@/db/schema";
+import type { Action } from "@/config/roles";
+import { can } from "./board-access";
+import { getCard, touch } from "./boards";
+import { quote, record } from "./changes";
 import { isDoneList } from "./fun";
 
-// As in boards.ts, every function takes the logged-in user's ID, and ownership
-// comes from the board. False means this person has no such thing.
+// As in boards.ts, every function takes the logged-in user's ID, and the board decides what
+// they may do. False means it doesn't exist or they may not change it.
 
 export const MAX_LABELS = 20;
 export const MAX_ITEMS = 100;
@@ -27,53 +30,62 @@ export function getLabels(userId: string, boardId: string) {
 export type Label = ReturnType<typeof getLabels>[number];
 type LabelInput = { name: string; color: string };
 
-function getLabel(userId: string, id: string) {
-  return db
-    .select({ id: label.id, boardId: label.boardId })
-    .from(label)
-    .innerJoin(board, eq(label.boardId, board.id))
-    .where(and(eq(label.id, id), eq(board.userId, userId)))
-    .get();
+function getLabel(userId: string, id: string, action: Action) {
+  const found = db.select().from(label).where(eq(label.id, id)).get();
+  return found && can(userId, found.boardId, action) ? found : undefined;
 }
 
 export function createLabel(userId: string, boardId: string, { name, color }: LabelInput) {
-  if (!getBoard(userId, boardId)) return false;
-  if (getLabels(userId, boardId).length >= MAX_LABELS) {
+  if (!can(userId, boardId, "manageLabels")) return false;
+  if (db.select({ n: count() }).from(label).where(eq(label.boardId, boardId)).get()!.n >= MAX_LABELS) {
     return { error: `A board can have up to ${MAX_LABELS} labels. Delete one first.` };
   }
   db.insert(label).values({ id: randomUUID(), boardId, name, color }).run();
+  record(userId, boardId, `added the label ${quote(name)}`);
   return true;
 }
 
 export function updateLabel(userId: string, id: string, { name, color }: LabelInput) {
-  if (!getLabel(userId, id)) return false;
-  return db.update(label).set({ name, color }).where(eq(label.id, id)).run().changes > 0;
+  const found = getLabel(userId, id, "manageLabels");
+  if (!found) return false;
+  db.update(label).set({ name, color }).where(eq(label.id, id)).run();
+  record(userId, found.boardId, `changed the label ${quote(name)}`);
+  return true;
 }
 
 /** Also takes it off every card. */
 export function deleteLabel(userId: string, id: string) {
-  if (!getLabel(userId, id)) return false;
-  return db.delete(label).where(eq(label.id, id)).run().changes > 0;
+  const found = getLabel(userId, id, "manageLabels");
+  if (!found) return false;
+  db.delete(label).where(eq(label.id, id)).run();
+  record(userId, found.boardId, `deleted the label ${quote(found.name)}`);
+  return true;
 }
 
 /** Puts a label on a card or takes it off. Both must be on the same board. */
 export function setCardLabel(userId: string, cardId: string, { labelId, on }: { labelId: string; on: boolean }) {
-  const target = getCard(userId, cardId);
-  if (!target || getLabel(userId, labelId)?.boardId !== target.boardId) return false;
+  const target = getCard(userId, cardId, "editCards");
+  if (!target || getLabel(userId, labelId, "editCards")?.boardId !== target.boardId) return false;
   if (on) db.insert(cardLabel).values({ cardId, labelId }).onConflictDoNothing().run();
   else db.delete(cardLabel).where(and(eq(cardLabel.cardId, cardId), eq(cardLabel.labelId, labelId))).run();
+  touch(userId, target, `changed the labels on ${quote(target.title)}`);
   return true;
 }
 
 // ---- Checklists ----
 
+const changedList = (userId: string, on: { id: string; boardId: string; title: string }) =>
+  touch(userId, on, `changed the checklist on ${quote(on.title)}`);
+
 function getItem(userId: string, id: string) {
   const item = db.select().from(checklistItem).where(eq(checklistItem.id, id)).get();
-  return item && getCard(userId, item.cardId) ? item : undefined;
+  const on = item && getCard(userId, item.cardId, "editCards");
+  return on && { ...item, on };
 }
 
 export function addItem(userId: string, cardId: string, { text }: { text: string }) {
-  if (!getCard(userId, cardId)) return false;
+  const on = getCard(userId, cardId, "editCards");
+  if (!on) return false;
   const { n, last } = db
     .select({ n: count(), last: max(checklistItem.position) })
     .from(checklistItem)
@@ -81,17 +93,25 @@ export function addItem(userId: string, cardId: string, { text }: { text: string
     .get()!;
   if (n >= MAX_ITEMS) return { error: `A checklist can have up to ${MAX_ITEMS} items.` };
   db.insert(checklistItem).values({ id: randomUUID(), cardId, text, position: (last ?? 0) + 1 }).run();
+  changedList(userId, on);
   return true;
 }
 
 export function updateItem(userId: string, id: string, change: { text: string } | { done: boolean }) {
-  if (!getItem(userId, id)) return false;
-  return db.update(checklistItem).set(change).where(eq(checklistItem.id, id)).run().changes > 0;
+  const item = getItem(userId, id);
+  if (!item) return false;
+  db.update(checklistItem).set(change).where(eq(checklistItem.id, id)).run();
+  if ("done" in change) touch(userId, item.on, `${change.done ? "ticked" : "unticked"} ${quote(item.text)} on ${quote(item.on.title)}`);
+  else changedList(userId, item.on);
+  return true;
 }
 
 export function deleteItem(userId: string, id: string) {
-  if (!getItem(userId, id)) return false;
-  return db.delete(checklistItem).where(eq(checklistItem.id, id)).run().changes > 0;
+  const item = getItem(userId, id);
+  if (!item) return false;
+  db.delete(checklistItem).where(eq(checklistItem.id, id)).run();
+  changedList(userId, item.on);
+  return true;
 }
 
 /** Moves an item up (-1) or down (1). At either end it stays where it is. */
@@ -110,12 +130,13 @@ export function moveItem(userId: string, id: string, { by }: { by: -1 | 1 }) {
     tx.update(checklistItem).set({ position: other.position }).where(eq(checklistItem.id, id)).run();
     tx.update(checklistItem).set({ position: item.position }).where(eq(checklistItem.id, other.id)).run();
   });
+  changedList(userId, item.on);
   return true;
 }
 
 // ---- Due dates ----
 
-/** Unfinished cards with a due date, earliest first, from all of this person's boards. */
+/** Unfinished cards with a due date, earliest first, from every board this person owns or can edit. */
 export function getDueCards(userId: string) {
   return db
     .select({
@@ -126,11 +147,15 @@ export function getDueCards(userId: string) {
       listName: list.name,
       boardId: board.id,
       boardName: board.name,
+      /** The board owner's setting. */
+      showTimes: user.dueTimes,
     })
     .from(card)
     .innerJoin(list, eq(card.listId, list.id))
     .innerJoin(board, eq(list.boardId, board.id))
-    .where(and(eq(board.userId, userId), isNotNull(card.dueDate)))
+    .innerJoin(user, eq(board.userId, user.id))
+    .leftJoin(boardViewer, and(eq(boardViewer.boardId, board.id), eq(boardViewer.userId, userId)))
+    .where(and(or(eq(board.userId, userId), eq(boardViewer.role, "editor")), isNotNull(card.dueDate)))
     .orderBy(asc(card.dueDate), asc(card.dueTime))
     .all()
     .filter((c) => !isDoneList(c.listName));

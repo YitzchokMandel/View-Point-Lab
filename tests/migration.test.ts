@@ -6,17 +6,40 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { expect, it } from "vitest";
 
-it("turns old card colors into labels without losing anything", () => {
+function withOldDatabase(count: number, run: (sqlite: Database.Database) => void) {
   const folder = mkdtempSync(join(tmpdir(), "tralo-migration-"));
   const sqlite = new Database(":memory:");
   try {
-    // A database as it was before labels existed: only the first four steps.
     cpSync("drizzle", folder, { recursive: true });
     const journal = join(folder, "meta", "_journal.json");
     const steps = JSON.parse(readFileSync(journal, "utf8"));
-    writeFileSync(journal, JSON.stringify({ ...steps, entries: steps.entries.slice(0, 4) }));
+    writeFileSync(journal, JSON.stringify({ ...steps, entries: steps.entries.slice(0, count) }));
     sqlite.pragma("foreign_keys = ON");
     migrate(drizzle(sqlite), { migrationsFolder: folder });
+    run(sqlite);
+    expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+  } finally {
+    sqlite.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+it("keeps people a board was shared with as viewers", () => {
+  withOldDatabase(7, (sqlite) => {
+    sqlite.exec(`
+      insert into user (id, name, first_name, last_name, email, created_at, updated_at) values ('ada', 'Ada', 'Ada', 'L', 'a@example.com', 0, 0), ('bob', 'Bob', 'Bob', 'T', 'b@example.com', 0, 0);
+      insert into board (id, user_id, name, created_at) values ('b1', 'ada', 'One', 0);
+      insert into board_viewer (board_id, user_id, created_at) values ('b1', 'bob', 0);
+    `);
+    migrate(drizzle(sqlite), { migrationsFolder: "drizzle" });
+    expect(sqlite.prepare("select role from board_viewer").pluck().all()).toEqual(["viewer"]);
+    expect(sqlite.prepare("select editors_delete_cards + editors_manage_lists + editors_manage_labels + editors_change_look from board").pluck().get()).toBe(0);
+  });
+});
+
+it("turns old card colors into labels without losing anything", () => {
+  // A database as it was before labels existed: only the first four steps.
+  withOldDatabase(4, (sqlite) => {
     sqlite.exec(`
       insert into user (id, name, first_name, last_name, email, created_at, updated_at) values ('ada', 'Ada', 'Ada', 'L', 'a@example.com', 0, 0);
       insert into board (id, user_id, name, created_at) values ('b1', 'ada', 'One', 0), ('b2', 'ada', 'Two', 0);
@@ -43,9 +66,5 @@ it("turns old card colors into labels without losing anything", () => {
     ]);
     expect(sqlite.prepare("select count(*) from image").pluck().get()).toBe(1);
     expect(sqlite.prepare("select due_times from user").pluck().get()).toBe(0);
-    expect(sqlite.pragma("foreign_key_check")).toEqual([]);
-  } finally {
-    sqlite.close();
-    rmSync(folder, { recursive: true, force: true });
-  }
+  });
 });

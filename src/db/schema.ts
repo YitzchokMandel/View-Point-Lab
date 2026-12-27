@@ -95,6 +95,11 @@ export const board = sqliteTable(
     /** A photo from src/config/covers.ts. An uploaded picture is used instead if there is one. */
     cover: text("cover"),
     icon: text("icon"),
+    // What the owner lets editors do. See src/config/roles.ts.
+    deleteCards: integer("editors_delete_cards", { mode: "boolean" }).notNull().default(false),
+    manageLists: integer("editors_manage_lists", { mode: "boolean" }).notNull().default(false),
+    manageLabels: integer("editors_manage_labels", { mode: "boolean" }).notNull().default(false),
+    changeLook: integer("editors_change_look", { mode: "boolean" }).notNull().default(false),
     createdAt: date("created_at").notNull(),
   },
   (t) => [index("board_user_idx").on(t.userId)],
@@ -132,6 +137,10 @@ export const card = sqliteTable(
     dueTime: text("due_time"),
     /** Lowest first. */
     position: integer("position").notNull(),
+    /** Goes up when the details or the list change, to notice two people editing at once. */
+    version: integer("version").notNull().default(1),
+    changedBy: text("changed_by").references(() => user.id, { onDelete: "set null" }),
+    changedAt: date("changed_at"),
   },
   (t) => [index("card_list_idx").on(t.listId)],
 );
@@ -197,9 +206,9 @@ export const image = sqliteTable(
   (t) => [index("image_board_idx").on(t.boardId)],
 );
 
-// ---- Sharing. Viewers can only look; changing anything is for the board's owner. ----
+// ---- Sharing. What each role may do is decided in src/lib/board-access.ts. ----
 
-export const boardViewer = sqliteTable(
+/** Everyone a board is shared with, editors included. */export const boardViewer = sqliteTable(
   "board_viewer",
   {
     boardId: text("board_id")
@@ -208,9 +217,27 @@ export const boardViewer = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["viewer", "editor"] }).notNull().default("viewer"),
     createdAt: date("created_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.boardId, t.userId] }), index("board_viewer_user_idx").on(t.userId)],
+);
+
+/** Recent changes, for pop-ups on shared boards. Deleted after a day. */
+export const boardChange = sqliteTable(
+  "board_change",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    boardId: text("board_id")
+      .notNull()
+      .references(() => board.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    createdAt: date("created_at").notNull(),
+  },
+  (t) => [index("board_change_board_idx").on(t.boardId, t.id), index("board_change_date_idx").on(t.createdAt)],
 );
 
 /** Someone asking to see another person's boards. Approving it deletes it. */
@@ -224,6 +251,7 @@ export const accessRequest = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     message: text("message"),
+    role: text("role", { enum: ["viewer", "editor"] }).notNull().default("viewer"),
     status: text("status", { enum: ["waiting", "declined"] }).notNull(),
     createdAt: date("created_at").notNull(),
   },

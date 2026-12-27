@@ -56,6 +56,10 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .pop-in { animation: pop-in 0.25s ease-out; }
+  .update-popup { animation: pop-in 0.25s ease-out, fade-away 0.5s 5.5s forwards; }
+}
+@keyframes fade-away {
+  to { opacity: 0; }
 }
 @keyframes pop-in {
   from { opacity: 0; transform: scale(0.92); }

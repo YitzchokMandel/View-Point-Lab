@@ -3,6 +3,7 @@
 import { Check, Square } from "lucide-react";
 import Image from "next/image";
 import { DueBadge } from "@/components/due-badge";
+import { LastChanged } from "@/components/last-changed";
 import type { Card } from "@/lib/boards";
 import type { Label } from "@/lib/card-details";
 import { CardDialog } from "./card-dialog";
@@ -59,6 +60,7 @@ export function CardView({ card, listName, done, labels, showTimes, onClose }: C
             </ul>
           </section>
         )}
+        <LastChanged by={card.changedBy} at={card.changedAt} />
       </div>
     </CardDialog>
   );

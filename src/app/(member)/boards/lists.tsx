@@ -1,11 +1,12 @@
 "use client";
 
 import { Lightbulb, Pencil, Plus } from "lucide-react";
-import { startTransition, useOptimistic, useState } from "react";
+import { startTransition, useEffect, useOptimistic, useState } from "react";
 import { Field, Notice, useForm } from "@/components/form";
 import { LookIcon, shadesAt } from "@/components/look";
 import { IconPicker } from "@/components/picker";
-import type { ListWithCards } from "@/lib/boards";
+import type { Allowed } from "@/config/roles";
+import type { Card, ListWithCards } from "@/lib/boards";
 import type { Label } from "@/lib/card-details";
 import { celebrate, finishes, getProgress, isDoneList, playSound } from "@/lib/fun";
 import { cardSchema, listSchema } from "@/lib/validation";
@@ -21,6 +22,7 @@ import { CardItem } from "./card-item";
 import { CardView } from "./card-view";
 import { CardWindow } from "./card-window";
 import { LabelFilter } from "./labels";
+import { LiveUpdates } from "./live-updates";
 
 type Drop = { listId: string; beforeId: string | null };
 
@@ -52,15 +54,18 @@ type ListsProps = {
   boardId: string;
   lists: ListWithCards[];
   labels: Label[];
-  /** The person's setting: whether due dates also have a time. */
+  /** The board owner's setting: whether due dates also have a time. */
   showTimes: boolean;
-  /** For viewers: nothing can be added, changed or dragged. The server refuses it too. */
-  readOnly?: boolean;
+  /** Hides what this person can't do. The server refuses it too. */
+  allowed: Allowed;
+  /** Set on shared boards, to keep them up to date. */
+  live?: { latest: number; access: string };
   /** A card to open straight away. */
   startCardId?: string;
 };
 
-export function Lists({ boardId, lists: saved, labels, showTimes, readOnly = false, startCardId }: ListsProps) {
+export function Lists({ boardId, lists: saved, labels, showTimes, allowed, live, startCardId }: ListsProps) {
+  const readOnly = !allowed.editCards;
   const [lists, showMove] = useOptimistic(saved, withMove);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -68,13 +73,22 @@ export function Lists({ boardId, lists: saved, labels, showTimes, readOnly = fal
   const [openId, setOpenId] = useState(startCardId);
   const [picked, setPicked] = useState<string[]>([]);
   const names = lists.map(({ id, name }) => ({ id, name }));
-  const openCard = lists.flatMap((l) => l.cards).find((c) => c.id === openId);
-  const openList = lists.find((l) => l.id === openCard?.listId);
+  const liveCard = lists.flatMap((l) => l.cards).find((c) => c.id === openId);
+  // Kept if someone else deletes the card or this person's role changes, so nothing typed is lost.
+  const [lastOpen, setLastOpen] = useState<{ card: Card; editing: boolean }>();
+  useEffect(() => {
+    if (liveCard) setLastOpen((last) => ({ card: liveCard, editing: !readOnly || (last?.card.id === liveCard.id && last.editing) }));
+  }, [liveCard, readOnly]);
+  const kept = openId && lastOpen?.card.id === openId && lastOpen.editing ? lastOpen.card : undefined;
+  const openCard = liveCard ?? kept;
+  const openList = lists.find((l) => l.id === liveCard?.listId);
+  const isEditing = !readOnly || !!kept;
   const filter = picked.filter((id) => labels.some((l) => l.id === id)); // A picked label may have been deleted.
   const isShown = (card: { labelIds: string[] }) => !filter.length || card.labelIds.some((id) => filter.includes(id));
 
   function closeCard() {
     setOpenId(undefined);
+    setLastOpen(undefined);
     // Otherwise a refresh would open the card again.
     if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
   }
@@ -114,7 +128,9 @@ export function Lists({ boardId, lists: saved, labels, showTimes, readOnly = fal
   return (
     <>
       {error && <div className="mt-6"><Notice tone="error">{error}</Notice></div>}
-      <Progress lists={lists} readOnly={readOnly} />
+      <div role="status" data-updates />
+      {live && <LiveUpdates boardId={boardId} {...live} paused={draggedId !== null} />}
+      <Progress lists={lists} canAddLists={allowed.manageLists} />
       <LabelFilter labels={labels} picked={filter} onChange={setPicked} />
       <div className="mt-6 flex items-start gap-4 overflow-x-auto p-1 pb-4">
         {lists.map((list, i) => {
@@ -139,7 +155,7 @@ export function Lists({ boardId, lists: saved, labels, showTimes, readOnly = fal
                 stopDragging();
               }}
             >
-              <ListHeading list={list} badge={shadesAt(i).soft} readOnly={readOnly} />
+              <ListHeading list={list} badge={shadesAt(i).soft} allowed={allowed} />
               {(cards.length > 0 || target) && (
                 <ul className="space-y-2">
                   {cards.map((card) => (
@@ -169,10 +185,10 @@ export function Lists({ boardId, lists: saved, labels, showTimes, readOnly = fal
             </section>
           );
         })}
-        {!readOnly && <AddListForm boardId={boardId} />}
-        {readOnly && lists.length === 0 && <p className="text-muted">This board is empty so far.</p>}
+        {allowed.manageLists && <AddListForm boardId={boardId} />}
+        {!allowed.manageLists && lists.length === 0 && <p className="text-muted">This board is empty so far.</p>}
       </div>
-      {openCard && openList && readOnly && (
+      {openCard && openList && !isEditing && (
         <CardView
           card={openCard}
           listName={openList.name}
@@ -182,7 +198,7 @@ export function Lists({ boardId, lists: saved, labels, showTimes, readOnly = fal
           onClose={closeCard}
         />
       )}
-      {openCard && !readOnly && (
+      {openCard && isEditing && (
         <CardWindow
           key={openCard.id}
           card={openCard}
@@ -190,6 +206,12 @@ export function Lists({ boardId, lists: saved, labels, showTimes, readOnly = fal
           lists={names}
           labels={labels}
           showTimes={showTimes}
+          allowed={allowed}
+          stopped={
+            !liveCard ? "This card was deleted. Copy anything you want to keep."
+            : readOnly ? "You can't change this board any more. Copy anything you want to keep."
+            : undefined
+          }
           onClose={closeCard}
         />
       )}
@@ -197,10 +219,10 @@ export function Lists({ boardId, lists: saved, labels, showTimes, readOnly = fal
   );
 }
 
-function Progress({ lists, readOnly }: { lists: ListWithCards[]; readOnly: boolean }) {
+function Progress({ lists, canAddLists }: { lists: ListWithCards[]; canAddLists: boolean }) {
   const progress = getProgress(lists);
   if (!progress) {
-    if (readOnly || lists.some((l) => isDoneList(l.name))) return null;
+    if (!canAddLists || lists.some((l) => isDoneList(l.name))) return null;
     return (
       <p className="mt-6 flex items-center gap-2 rounded-xl bg-amber-soft px-4 py-3 text-amber-dark">
         <Lightbulb aria-hidden className="size-5 shrink-0" />
@@ -229,21 +251,21 @@ function Progress({ lists, readOnly }: { lists: ListWithCards[]; readOnly: boole
   );
 }
 
-function ListHeading({ list, badge, readOnly }: { list: ListWithCards; badge: string; readOnly: boolean }) {
+function ListHeading({ list, badge, allowed }: { list: ListWithCards; badge: string; allowed: Allowed }) {
   const [editing, setEditing] = useState(false);
   const { errors, busy, message, formProps } = useForm(listSchema, async (data) => {
     const { error } = await updateListAction(list.id, data);
     if (error !== undefined) return { error };
     setEditing(false);
   });
-  if (!editing) {
+  if (!editing || !allowed.manageLists) {
     return (
       <div className="flex items-center gap-3">
         <span className={`rounded-lg p-2 ${badge}`}>
           <LookIcon id={list.icon ?? (isDoneList(list.name) ? "check" : "todo")} />
         </span>
         <h2 className="min-w-0 flex-1 text-lg wrap-anywhere">{list.name}</h2>
-        {!readOnly && (
+        {allowed.manageLists && (
           <button type="button" className="icon-btn" title="Edit list" aria-label={`Edit list ${list.name}`} onClick={() => setEditing(true)}>
             <Pencil aria-hidden className="size-4" />
           </button>
@@ -259,11 +281,15 @@ function ListHeading({ list, badge, readOnly }: { list: ListWithCards; badge: st
         {message}
         <SaveOrCancel busy={busy} onCancel={() => setEditing(false)} />
       </form>
-      <DeleteButton
-        label="Delete list"
-        question={`Delete "${list.name}" and all its cards? This can't be undone.`}
-        remove={() => deleteListAction(list.id)}
-      />
+      {allowed.deleteCards || list.cards.length === 0 ? (
+        <DeleteButton
+          label="Delete list"
+          question={`Delete "${list.name}" and all its cards? This can't be undone.`}
+          remove={() => deleteListAction(list.id)}
+        />
+      ) : (
+        <p className="text-sm text-muted">You can delete this list once it&apos;s empty.</p>
+      )}
     </div>
   );
 }
@@ -279,7 +305,7 @@ function AddCardForm({ listId }: { listId: string }) {
     <form {...formProps} className="space-y-3">
       <Field label="New card" name="title" autoComplete="off" error={errors.title} />
       {message}
-      <button className="btn-quiet" disabled={busy}><Plus aria-hidden className="size-5" />{busy ? "Adding…" : "Add card"}</button>
+      <button type="button" className="btn-quiet" disabled={busy}><Plus aria-hidden className="size-5" />{busy ? "Adding…" : "Add card"}</button>
     </form>
   );
 }

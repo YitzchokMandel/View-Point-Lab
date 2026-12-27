@@ -25,24 +25,27 @@ const Rows = ({ children }: { children: React.ReactNode }) => <ul className="-my
 
 export default async function PeoplePage() {
   const user = await requireUser();
-  const boards = listBoards(user.id).map(({ id, name }) => ({ id, name }));
   const waiting = listWaiting(user.id);
   const viewers = listViewers(user.id);
+  const boards = listBoards(user.id).map((board) => ({
+    ...board,
+    hasEditors: viewers.some((v) => v.roles[board.id] === "editor"),
+  }));
   const requests = listMyRequests(user.id);
   const blocked = listBlocked(user.id);
 
   return (
     <>
       <h1 className="text-3xl">People</h1>
-      <p className="mt-2 text-muted">Choose who can look at your boards. Only you can change them.</p>
+      <p className="mt-2 text-muted">Choose who can see or edit your boards. Only you can share or delete them.</p>
       <div className="mt-8 space-y-5">
         <Section title="Waiting for you" icon={Inbox} shade="bg-amber-soft text-amber-dark">
           {waiting.length === 0 ? (
             <p className="text-muted">Nobody is waiting for an answer.</p>
           ) : (
             <Rows>
-              {waiting.map(({ message, ...person }) => (
-                <WaitingRequest key={person.id} person={person} note={message} boards={boards} />
+              {waiting.map(({ message, role, ...person }) => (
+                <WaitingRequest key={person.id} person={person} note={message} role={role} boards={boards} />
               ))}
             </Rows>
           )}
@@ -52,8 +55,8 @@ export default async function PeoplePage() {
             <p className="text-muted">Your boards are private. Nobody else can see them.</p>
           ) : (
             <Rows>
-              {viewers.map(({ boardIds, ...person }) => (
-                <Viewer key={person.id} person={person} boardIds={boardIds} boards={boards} />
+              {viewers.map(({ roles, ...person }) => (
+                <Viewer key={person.id} person={person} roles={roles} boards={boards} />
               ))}
             </Rows>
           )}
@@ -68,7 +71,7 @@ export default async function PeoplePage() {
               <div className="mt-6 border-t border-line pt-5">
                 <h3 className="mb-3 font-medium">Your requests</h3>
                 <Rows>
-                  {requests.map(({ status, ...person }) => <MyRequest key={person.id} person={person} status={status} />)}
+                  {requests.map(({ status, role, ...person }) => <MyRequest key={person.id} person={person} status={status} role={role} />)}
                 </Rows>
               </div>
             )}

@@ -42,7 +42,7 @@ import {
 // Anyone can call these directly, so each one checks the login and its input.
 // The owner always comes from the session, never from the browser.
 
-const NOT_FOUND = { error: "We can't find that board. It may have been deleted." };
+const NOT_FOUND = { error: "We can't find that board, or you can't change it any more. Refresh the page." };
 
 export async function createBoardAction(data: unknown): Promise<Result> {
   const session = await getSession();

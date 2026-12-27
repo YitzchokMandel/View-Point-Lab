@@ -7,7 +7,7 @@ import type { DueCard } from "@/lib/card-details";
 import { isDueSoon } from "@/lib/due";
 
 /** Shown once the browser knows what day it is for this person. */
-export function DueSoon({ cards, showTimes }: { cards: DueCard[]; showTimes: boolean }) {
+export function DueSoon({ cards }: { cards: DueCard[] }) {
   const now = useNow();
   const soon = now ? cards.filter((card) => isDueSoon(card, now)) : [];
   if (soon.length === 0) return null;
@@ -25,7 +25,7 @@ export function DueSoon({ cards, showTimes }: { cards: DueCard[]; showTimes: boo
                 <span className="block font-medium wrap-anywhere">{card.title}</span>
                 <span className="block text-sm text-muted wrap-anywhere">{card.boardName}</span>
               </span>
-              <DueBadge due={card} showTimes={showTimes} />
+              <DueBadge due={card} showTimes={card.showTimes} />
             </Link>
           </li>
         ))}

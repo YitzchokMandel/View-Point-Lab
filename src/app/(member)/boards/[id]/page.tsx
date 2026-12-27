@@ -3,15 +3,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BoardCover, LookIcon } from "@/components/look";
+import { openBoard } from "@/lib/board-access";
 import { getLists } from "@/lib/boards";
 import { getLabels } from "@/lib/card-details";
+import { accessKey, latestChange } from "@/lib/changes";
 import { requireUser } from "@/lib/session";
 import { showsDueTimes } from "@/lib/settings";
-import { listViewers, openBoard } from "@/lib/sharing";
+import { listViewers } from "@/lib/sharing";
 import { BoardSettingsForm, DeleteBoardButton } from "../forms";
 import { ImageUpload } from "../image-upload";
 import { Lists } from "../lists";
-import { ShareBoard, ViewerNotice } from "../share";
+import { MemberNotice, ShareBoard } from "../share";
 
 export const metadata: Metadata = { title: "Board" };
 
@@ -19,9 +21,12 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/bo
   const user = await requireUser();
   const opened = openBoard(user.id, (await params).id);
   if (!opened) notFound();
-  const { board } = opened;
+  const { board, allowed } = opened;
   const isOwner = opened.role === "owner";
-  const viewers = isOwner ? listViewers(user.id).filter((v) => v.boardIds.includes(board.id)) : [];
+  const people = isOwner
+    ? listViewers(user.id).flatMap(({ roles, ...who }) => (roles[board.id] ? [{ ...who, role: roles[board.id] }] : []))
+    : [];
+  const editors = people.filter((p) => p.role === "editor").length;
   const { card } = await searchParams;
 
   return (
@@ -40,33 +45,35 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/bo
       </div>
       {isOwner ? (
         <p className="mt-3 flex items-center gap-2 text-muted">
-          {viewers.length > 0 ? <Users aria-hidden className="size-4 shrink-0" /> : <Lock aria-hidden className="size-4 shrink-0" />}
+          {people.length > 0 ? <Users aria-hidden className="size-4 shrink-0" /> : <Lock aria-hidden className="size-4 shrink-0" />}
           <span>
-            {viewers.length === 0
+            {people.length === 0
               ? "Only you can see this board."
-              : `Shared with ${viewers.length} ${viewers.length === 1 ? "person" : "people"}, view only.`}{" "}
+              : `Shared with ${people.length} ${people.length === 1 ? "person" : "people"}, ${editors ? `${editors} can edit` : "view only"}.`}{" "}
             Click a card to open it, or drag it to move it.
           </span>
         </p>
       ) : (
-        <ViewerNotice boardId={board.id} boardName={board.name} owner={opened.owner} />
+        <MemberNotice boardId={board.id} boardName={board.name} owner={opened.owner} role={opened.role} />
       )}
       <Lists
         boardId={board.id}
         lists={getLists(board.userId, board.id)}
         labels={getLabels(board.userId, board.id)}
         showTimes={showsDueTimes(board.userId)}
-        readOnly={!isOwner}
+        allowed={allowed}
+        live={!isOwner || people.length > 0 ? { latest: latestChange(board.id), access: accessKey(opened) } : undefined}
         startCardId={typeof card === "string" ? card : undefined}
       />
       {isOwner && (
-        <>
           <details className="panel mt-8 p-6">
             <summary className="font-medium">
               <Users aria-hidden className="mr-2 inline size-5 align-text-bottom" />Share
             </summary>
-            <ShareBoard boardId={board.id} viewers={viewers} />
+            <ShareBoard board={{ ...board, hasEditors: editors > 0 }} people={people} />
           </details>
+      )}
+      {allowed.changeLook && (
           <details className="panel mt-5 p-6">
             <summary className="font-medium">
               <Settings aria-hidden className="mr-2 inline size-5 align-text-bottom" />Board settings
@@ -74,12 +81,13 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/bo
             <div className="mt-6 space-y-8">
               <BoardSettingsForm board={board} />
               <ImageUpload target={`board=${board.id}`} imageId={board.coverImageId} />
-              <div className="border-t border-line pt-6">
-                <DeleteBoardButton id={board.id} name={board.name} />
-              </div>
+              {isOwner && (
+                <div className="border-t border-line pt-6">
+                  <DeleteBoardButton id={board.id} name={board.name} />
+                </div>
+              )}
             </div>
           </details>
-        </>
       )}
     </>
   );

@@ -16,11 +16,12 @@ import {
 } from "@/app/(member)/people/actions";
 import { DELETE, GET } from "@/app/api/images/[id]/route";
 import { POST } from "@/app/api/images/route";
+import { openBoard } from "@/lib/board-access";
 import { createBoard, createCard, createList, deleteBoard, getBoard, getLists, listBoards } from "@/lib/boards";
 import { getDueCards, getLabels } from "@/lib/card-details";
 import { saveImage } from "@/lib/images";
 import {
-  countWaiting, listBlocked, listMyRequests, listSharedBoards, listViewers, listWaiting, MAX_LOOKUPS, openBoard,
+  countWaiting, listBlocked, listMyRequests, listSharedBoards, listViewers, listWaiting, MAX_LOOKUPS,
 } from "@/lib/sharing";
 
 const ORIGIN = "http://localhost:3000";
@@ -50,6 +51,7 @@ beforeEach(() => {
   login.id = "ada";
 });
 
+const seats = (...ids: string[]) => ids.map((boardId) => ({ boardId, role: "viewer" }));
 const as = <T>(who: string | null, run: () => T) => {
   login.id = who;
   return run();
@@ -65,7 +67,7 @@ async function refused(result: Promise<{ error?: string }>) {
 const at = { params: Promise.resolve({ id: "" }) };
 const view = (who: string | null, id = imageId, headers = {}) =>
   as(who, () => GET(new Request(`${ORIGIN}/api/images/${id}`, { headers }), { ...at, params: Promise.resolve({ id }) }));
-const share = (boardIds = [trip], username = "bob") => as("ada", () => addPersonAction({ username, boardIds }));
+const share = (boardIds = [trip], username = "bob") => as("ada", () => addPersonAction({ username, boards: seats(...boardIds) }));
 const ask = (who = "bob", username = "ada", message = "") => as(who, () => askForAccessAction({ username, message }));
 
 it("shows an added person only the boards that were picked", async () => {
@@ -112,8 +114,8 @@ it("refuses every change from a viewer", async () => {
   // A new board action must be added here too. Creating your own board is the one thing anyone may do.
   expect(Object.keys(attempts).sort()).toEqual(Object.keys(boardActions).filter((n) => n !== "createBoardAction").sort());
   for (const attempt of Object.values(attempts)) await refused(attempt());
-  await refused(addPersonAction({ username: "eve", boardIds: [trip] }));
-  await refused(setBoardsAction("bob", { boardIds: [trip, secret] }));
+  await refused(addPersonAction({ username: "eve", boards: seats(trip) }));
+  await refused(setBoardsAction("bob", { boards: seats(trip, secret) }));
   await refused(removePersonAction("bob"));
 
   const headers = { origin: ORIGIN };
@@ -132,7 +134,7 @@ it("ends access at once when removed, unticked or left", async () => {
   const etag = seen.headers.get("etag")!;
   expect(seen.headers.get("cache-control")).toBe("private, no-cache");
   expect((await view("bob", imageId, { "if-none-match": etag })).status).toBe(304);
-  await ok(as("ada", () => setBoardsAction("bob", { boardIds: [secret] })));
+  await ok(as("ada", () => setBoardsAction("bob", { boards: seats(secret) })));
   expect(listSharedBoards("bob").map((b) => b.name)).toEqual(["Secret"]);
   expect((await view("bob", imageId, { "if-none-match": etag })).status).toBe(404);
   await ok(as("bob", () => leaveBoardAction(secret)));
@@ -147,15 +149,15 @@ it("ends access at once when removed, unticked or left", async () => {
 it("asks, and gives nothing until the right person approves", async () => {
   await ok(ask("bob", "ada", " Hi, it's Bob "));
   expect(await refused(ask())).toContain("already asked");
-  expect(listWaiting("ada")).toEqual([{ id: "bob", name: "bob Test", username: "BOB", message: "Hi, it's Bob" }]);
+  expect(listWaiting("ada")).toEqual([{ id: "bob", name: "bob Test", username: "BOB", message: "Hi, it's Bob", role: "viewer" }]);
   expect([countWaiting("ada"), countWaiting("bob")]).toEqual([1, 0]);
   expect(listSharedBoards("bob")).toEqual([]);
-  await refused(as("bob", () => approveAction("bob", { boardIds: [trip] })));
-  await refused(as("eve", () => approveAction("bob", { boardIds: [trip] })));
+  await refused(as("bob", () => approveAction("bob", { boards: seats(trip) })));
+  await refused(as("eve", () => approveAction("bob", { boards: seats(trip) })));
   await refused(as("eve", () => declineAction("bob")));
-  await refused(as("ada", () => approveAction("eve", { boardIds: [trip] }))); // Never asked.
-  await refused(as("ada", () => approveAction("bob", { boardIds: [] })));
-  await ok(as("ada", () => approveAction("bob", { boardIds: [trip] })));
+  await refused(as("ada", () => approveAction("eve", { boards: seats(trip) }))); // Never asked.
+  await refused(as("ada", () => approveAction("bob", { boards: seats() })));
+  await ok(as("ada", () => approveAction("bob", { boards: seats(trip) })));
   expect(listSharedBoards("bob").map((b) => b.name)).toEqual(["Trip"]);
   expect([countWaiting("ada"), listMyRequests("bob").length]).toEqual([0, 0]);
 });
@@ -165,7 +167,7 @@ it("lets a declined person ask again, and anyone cancel their own request", asyn
   await ok(as("ada", () => declineAction("bob")));
   expect(listMyRequests("bob")).toMatchObject([{ id: "ada", status: "declined" }]);
   expect(countWaiting("ada")).toBe(0);
-  await refused(as("ada", () => approveAction("bob", { boardIds: [trip] })));
+  await refused(as("ada", () => approveAction("bob", { boards: seats(trip) })));
   await ok(ask("bob", "ada", "Please"));
   expect(listWaiting("ada")).toMatchObject([{ message: "Please" }]);
   await ok(as("bob", () => dropRequestAction("ada")));
@@ -175,12 +177,12 @@ it("lets a declined person ask again, and anyone cancel their own request", asyn
 it("blocks in both directions, and unblocking brings nothing back", async () => {
   const bobs = createBoard("bob", { name: "Bob's" }).id;
   await ok(share([trip]));
-  await ok(as("bob", () => addPersonAction({ username: "ada", boardIds: [bobs] })));
+  await ok(as("bob", () => addPersonAction({ username: "ada", boards: seats(bobs) })));
   await ok(ask("bob"));
   await ok(as("ada", () => blockAction("bob")));
   expect([openBoard("bob", trip), openBoard("ada", bobs), countWaiting("ada")]).toEqual([undefined, undefined, 0]);
   expect(await refused(ask("bob"))).toBe("You can't ask this person right now.");
-  await refused(as("bob", () => addPersonAction({ username: "ada", boardIds: [bobs] })));
+  await refused(as("bob", () => addPersonAction({ username: "ada", boards: seats(bobs) })));
   await refused(share([trip]));
   await refused(as("bob", () => unblockAction("ada"))); // Only the person who blocked can undo it.
   expect([listBlocked("ada").map((p) => p.id), listBlocked("bob")]).toEqual([["bob"], []]);
@@ -203,11 +205,11 @@ it("shares only boards you own, with people you may add", async () => {
   await refused(share([trip, bobs]));
   await refused(share(["made-up"]));
   await refused(share([]));
-  await refused(as("ada", () => setBoardsAction("eve", { boardIds: [trip] }))); // Not a viewer yet.
+  await refused(as("ada", () => setBoardsAction("eve", { boards: seats(trip) }))); // Not a viewer yet.
   expect(await refused(share([trip], "ada"))).toContain("your own");
   expect(await refused(share([trip], "nobody"))).toContain("can't find");
   await refused(ask("bob", "ada", "x".repeat(201)));
-  await refused(as(null, () => addPersonAction({ username: "bob", boardIds: [trip] })));
+  await refused(as(null, () => addPersonAction({ username: "bob", boards: seats(trip) })));
   await refused(as(null, () => askForAccessAction({ username: "bob" })));
   expect(db.select().from(boardViewer).all()).toEqual([]);
 });
@@ -227,7 +229,7 @@ it("never shows emails, phone numbers or other viewers to a viewer", async () =>
 it("limits how many usernames someone can try", async () => {
   for (let i = 0; i < MAX_LOOKUPS; i++) expect(await refused(ask("eve", `nobody${i}`))).toContain("can't find");
   expect(await refused(ask("eve", "ada"))).toContain("Wait 10 minutes");
-  expect(await refused(as("eve", () => addPersonAction({ username: "ada", boardIds: [createBoard("eve", { name: "E" }).id] })))).toContain("Wait");
+  expect(await refused(as("eve", () => addPersonAction({ username: "ada", boards: seats(createBoard("eve", { name: "E" }).id) })))).toContain("Wait");
   await ok(ask("bob", "ada")); // Other people aren't affected.
   db.update(rateLimit).set({ lastRequest: Date.now() - 10 * 60 * 1000 }).run();
   await ok(ask("eve", "ada"));
