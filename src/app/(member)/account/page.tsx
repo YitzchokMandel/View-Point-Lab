@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Notice } from "@/components/form";
-import { planName } from "@/config/plans";
+import { PAYMENTS_ENABLED, planName } from "@/config/plans";
 import type { Access } from "@/lib/access";
 import { getAccess, getCustomerId } from "@/lib/billing";
 import { requireUser } from "@/lib/session";
@@ -46,14 +46,14 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           </Notice>
         ) : null}
       </div>
-      <Section title="Plan and payment">
+      {PAYMENTS_ENABLED && (<Section title="Plan and payment">
         <p className="font-medium">{planName(access.plan)}</p>
         <p className="mt-1 text-muted">{planStatus(access)}</p>
         <div className="mt-4 flex flex-wrap items-start gap-3">
           <Link href="/choose-plan" className="btn-quiet">See plans</Link>
           {getCustomerId(user.id) && <ManageBilling />}
         </div>
-      </Section>
+      </Section>)}
       <Section title="Your details">
         <ProfileForm firstName={user.firstName} lastName={user.lastName} phone={user.phone ?? ""} />
       </Section>

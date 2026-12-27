@@ -6,7 +6,9 @@ const emails = vi.hoisted(() => [] as { to: string; subject: string; text: strin
 vi.mock("@/lib/email", () => ({ sendEmail: async (e: (typeof emails)[number]) => void emails.push(e) }));
 
 import { POST as checkout } from "@/app/api/checkout/route";
+import { PAYMENTS_ENABLED } from "@/config/plans";
 import { auth } from "@/lib/auth";
+import { getAccess } from "@/lib/billing";
 
 const ORIGIN = "http://localhost:3000";
 const person = {
@@ -141,4 +143,9 @@ it("guards checkout against strangers, other sites and bad plans", async () => {
   expect((await buy({ origin: "https://evil.example", cookie }, ok)).status).toBe(403);
   expect((await buy({ origin: ORIGIN, cookie }, { ...ok, plan: "toString" })).status).toBe(400);
   expect((await buy({ origin: ORIGIN, cookie }, { ...ok, billing: "weekly" })).status).toBe(400);
+  // Payments are switched off in plans.ts.
+  if (!PAYMENTS_ENABLED) {
+    expect((await buy({ origin: ORIGIN, cookie }, ok)).status).toBe(503);
+    expect(getAccess("anyone").plan).toBe("pro"); // Everything is open to everyone.
+  }
 });

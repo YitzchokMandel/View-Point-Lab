@@ -3,7 +3,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 import { db } from "@/db";
 import { billingCustomer, purchase, subscription } from "@/db/schema";
-import { resolveAccess } from "./access";
+import { PAYMENTS_ENABLED } from "@/config/plans";
+import { EVERYTHING, resolveAccess } from "./access";
 import type { Session } from "./auth";
 
 let client: Stripe | undefined;
@@ -16,6 +17,7 @@ export function getStripe(): Stripe | null {
 }
 
 export function getAccess(userId: string) {
+  if (!PAYMENTS_ENABLED) return EVERYTHING;
   return resolveAccess(
     db.select().from(subscription).where(eq(subscription.userId, userId)).all(),
     db.select().from(purchase).where(eq(purchase.userId, userId)).all(),

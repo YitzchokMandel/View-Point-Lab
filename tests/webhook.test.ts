@@ -1,5 +1,8 @@
 import Stripe from "stripe";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+// These tests cover paid plans, so switch payments on whatever plans.ts says.
+vi.mock("@/config/plans", async (original) => ({ ...(await original<object>()), PAYMENTS_ENABLED: true }));
+
 import { POST } from "@/app/api/stripe/webhook/route";
 import { db, runMigrations } from "@/db";
 import { purchase, stripeEvent, subscription, user } from "@/db/schema";

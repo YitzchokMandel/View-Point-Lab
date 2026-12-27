@@ -1,6 +1,7 @@
 "use client";
 
 import { Field, useForm } from "@/components/form";
+import { PAYMENTS_ENABLED } from "@/config/plans";
 import { authClient, errorMessage } from "@/lib/auth-client";
 import { PASSWORD_MIN, signUpSchema } from "@/lib/validation";
 
@@ -12,7 +13,7 @@ export function SignUpForm() {
       name: `${data.firstName} ${data.lastName}`,
     });
     if (error) return { error: errorMessage(error) };
-    window.location.assign("/choose-plan");
+    window.location.assign(PAYMENTS_ENABLED ? "/choose-plan" : "/dashboard");
   });
 
   return (
@@ -42,7 +43,7 @@ export function SignUpForm() {
       />
       {message}
       <button className="btn w-full" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button>
-      <p className="text-sm text-muted">You don&apos;t need a card. You can choose a plan or skip it next.</p>
+      <p className="text-sm text-muted">{PAYMENTS_ENABLED ? "You don't need a card. You can choose a plan or skip it next." : "Tralo is free to use."}</p>
     </form>
   );
 }

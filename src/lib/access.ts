@@ -1,4 +1,4 @@
-import { includesPlan, isPaidPlan, type Plan } from "@/config/plans";
+import { includesPlan, isPaidPlan, PLAN_ORDER, type Plan } from "@/config/plans";
 
 export type SubscriptionRecord = {
   plan: string;
@@ -24,6 +24,9 @@ const FREE: Access = {
   renewsAt: null,
   paymentProblem: false,
 };
+
+/** What everyone gets while payments are switched off. */
+export const EVERYTHING: Access = { ...FREE, plan: PLAN_ORDER[PLAN_ORDER.length - 1] };
 
 // "past_due" keeps access while Stripe retries a failed renewal. Stripe then
 // marks the subscription cancelled or unpaid, which ends access.

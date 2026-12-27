@@ -7,6 +7,13 @@
  *
  * The names, prices and features below are PLACEHOLDERS. Change them before launch.
  */
+
+/**
+ * Off: everything is free for everyone. The site shows no plans or prices, and
+ * refuses payments. Set to true to bring back paid plans (see README.md).
+ */
+export const PAYMENTS_ENABLED: boolean = false;
+
 export const CURRENCY = "usd";
 
 export const PLANS = {
@@ -15,14 +22,14 @@ export const PLANS = {
     description: "The essentials, for one person.",
     prices: { monthly: 900, annual: 9000, one_time: 1500 },
     oneTimeDays: 30 as number | null,
-    features: ["Everything in Free", "Sample paid feature"],
+    features: ["Everything in Free", "Second sample feature"],
   },
   pro: {
     name: "Pro",
     description: "Everything Tralo can do.",
     prices: { monthly: 1900, annual: 19000, one_time: 39900 },
     oneTimeDays: null as number | null,
-    features: ["Everything in Basic", "Sample Pro feature"],
+    features: ["Everything in Basic", "Third sample feature"],
   },
 };
 

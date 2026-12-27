@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BILLING_LABELS, BILLING_OPTIONS, CURRENCY, includesPlan, isPaidPlan, PLANS } from "@/config/plans";
+import { BILLING_LABELS, BILLING_OPTIONS, CURRENCY, includesPlan, isPaidPlan, PAYMENTS_ENABLED, PLANS } from "@/config/plans";
 import { authorize, fail, PAYMENTS_OFF, STRIPE_DOWN } from "@/lib/api";
 import { APP_URL } from "@/lib/app-url";
 import { getAccess, getOrCreateCustomer, getStripe, hasOpenSubscription } from "@/lib/billing";
@@ -17,6 +17,8 @@ export async function POST(request: Request) {
   const body = bodySchema.safeParse(await request.json().catch(() => null));
   if (!body.success || !isPaidPlan(body.data.plan)) return fail(400, "Choose a plan and try again.");
   const { plan, billing } = body.data;
+
+  if (!PAYMENTS_ENABLED) return fail(503, PAYMENTS_OFF);
 
   if (hasOpenSubscription(user.id)) {
     return fail(409, "You already have a subscription. Cancel it from your account page before choosing another plan.");

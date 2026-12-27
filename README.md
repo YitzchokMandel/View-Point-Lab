@@ -13,6 +13,7 @@ Emails are not really sent yet. They appear in the terminal, so copy password-re
 
 ## Turn on test payments
 
+Everything is free for now: no plans, no prices, all features open. To bring back paid plans, first set `PAYMENTS_ENABLED` to `true` in `src/config/plans.ts`.
 No real money moves in test mode.
 
 1. Create a free account at https://dashboard.stripe.com and stay in test mode (Stripe also calls it a sandbox).
