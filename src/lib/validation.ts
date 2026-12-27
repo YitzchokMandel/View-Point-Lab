@@ -63,6 +63,9 @@ export const cardSchema = z.object({
 /** Editing a card can also move it to another list. */
 export const cardEditSchema = cardSchema.extend({ listId: z.string() });
 
+/** Where a dragged card was dropped. A null beforeId means the end of the list. */
+export const cardMoveSchema = z.object({ listId: z.string(), beforeId: z.string().nullable() });
+
 export type FieldErrors = Record<string, string | undefined>;
 
 /** The first problem for each field, ready to show next to it. */
