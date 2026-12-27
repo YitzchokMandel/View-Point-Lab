@@ -113,6 +113,33 @@ export function updateCard(userId: string, id: string, { title, listId }: { titl
   return db.update(card).set({ title, ...move }).where(eq(card.id, id)).run().changes > 0;
 }
 
+/** Puts a card just before another one, or at the end of the list if that card is gone or null. */
+export function moveCard(
+  userId: string,
+  id: string,
+  { listId, beforeId }: { listId: string; beforeId: string | null },
+) {
+  const current = getCard(userId, id);
+  if (!current || getList(userId, listId)?.boardId !== current.boardId) return false;
+  if (beforeId === id) return true;
+  db.transaction((tx) => {
+    const order = tx
+      .select({ id: card.id })
+      .from(card)
+      .where(eq(card.listId, listId))
+      .orderBy(asc(card.position))
+      .all()
+      .map((c) => c.id)
+      .filter((other) => other !== id);
+    const at = beforeId === null ? -1 : order.indexOf(beforeId);
+    order.splice(at === -1 ? order.length : at, 0, id);
+    order.forEach((cardId, i) => {
+      tx.update(card).set({ listId, position: i + 1 }).where(eq(card.id, cardId)).run();
+    });
+  });
+  return true;
+}
+
 export function deleteCard(userId: string, id: string) {
   if (!getCard(userId, id)) return false;
   return db.delete(card).where(eq(card.id, id)).run().changes > 0;

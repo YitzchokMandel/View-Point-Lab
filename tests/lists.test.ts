@@ -11,6 +11,7 @@ import {
   createListAction,
   deleteCardAction,
   deleteListAction,
+  moveCardAction,
   renameListAction,
   updateCardAction,
 } from "@/app/(member)/boards/actions";
@@ -55,9 +56,28 @@ it("moves a card to the end of another list", async () => {
   expect(shape()).toEqual([["To do"], ["Done", "Bread", "Milk"]]);
 });
 
+it("drops a card exactly where it was dragged", async () => {
+  const eggs = createCard("ada", todo, "Eggs")!;
+  const tea = createCard("ada", todo, "Tea")!;
+  const move = async (id: string, listId: string, beforeId: string | null) =>
+    expect((await moveCardAction(id, { listId, beforeId })).error).toBeUndefined();
+  await move(tea, todo, milk);
+  expect(shape()).toEqual([["To do", "Tea", "Milk", "Eggs"], ["Done"]]);
+  await move(tea, todo, null);
+  expect(shape()).toEqual([["To do", "Milk", "Eggs", "Tea"], ["Done"]]);
+  await move(eggs, done, null);
+  await move(milk, done, eggs);
+  expect(shape()).toEqual([["To do", "Tea"], ["Done", "Milk", "Eggs"]]);
+  await move(milk, done, milk);
+  await move(tea, done, "deleted-card");
+  await createCardAction(done, { title: "Last" });
+  expect(shape()).toEqual([["To do"], ["Done", "Milk", "Eggs", "Tea", "Last"]]);
+});
+
 it("won't move a card to a different board, even your own", async () => {
   const elsewhere = createList("ada", createBoard("ada", "Second").id, "Elsewhere")!;
   expect((await updateCardAction(milk, { title: "Milk", listId: elsewhere })).error).toBeTruthy();
+  expect((await moveCardAction(milk, { listId: elsewhere, beforeId: null })).error).toBeTruthy();
   expect(shape()).toEqual([["To do", "Milk"], ["Done"]]);
 });
 
@@ -86,6 +106,9 @@ it("keeps everyone else out, logged in or not", async () => {
       updateCardAction(milk, { title: "x", listId: bobsList }),
       updateCardAction(bobsCard, { title: "x", listId: todo }),
       deleteCardAction(milk),
+      moveCardAction(milk, { listId: done, beforeId: null }),
+      moveCardAction(milk, { listId: bobsList, beforeId: null }),
+      moveCardAction(bobsCard, { listId: todo, beforeId: milk }),
     ];
     for (const result of await Promise.all(attempts)) expect(result.error).toBeTruthy();
   }
@@ -101,6 +124,7 @@ it("refuses bad input", async () => {
     expect((await updateCardAction(milk, { title: bad, listId: todo })).error).toBeTruthy();
   }
   expect((await updateCardAction(milk, { title: "Milk" })).error).toBeTruthy();
+  expect((await moveCardAction(milk, { listId: todo })).error).toBeTruthy();
   expect((await deleteCardAction({ id: milk })).error).toBeTruthy();
   expect(shape()).toEqual([["To do", "Milk"], ["Done"]]);
 });

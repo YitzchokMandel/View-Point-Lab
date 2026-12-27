@@ -17,7 +17,7 @@ export default async function BoardPage({ params }: PageProps<"/boards/[id]">) {
     <>
       <Link href="/dashboard" className="link">All boards</Link>
       <h1 className="mt-4 text-3xl wrap-anywhere">{board.name}</h1>
-      <p className="mt-2 text-muted">Only you can see this board.</p>
+      <p className="mt-2 text-muted">Only you can see this board. Drag a card to move it.</p>
       <Lists boardId={board.id} lists={getLists(user.id, board.id)} />
       <details className="mt-8 border-t border-line pt-6">
         <summary className="font-medium">Rename or delete this board</summary>

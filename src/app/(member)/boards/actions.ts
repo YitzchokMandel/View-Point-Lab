@@ -9,12 +9,13 @@ import {
   deleteBoard,
   deleteCard,
   deleteList,
+  moveCard,
   renameBoard,
   renameList,
   updateCard,
 } from "@/lib/boards";
 import { getSession } from "@/lib/session";
-import { boardSchema, cardEditSchema, cardSchema, listSchema } from "@/lib/validation";
+import { boardSchema, cardEditSchema, cardMoveSchema, cardSchema, listSchema } from "@/lib/validation";
 
 // Anyone can call these directly, so each one checks the login and its input.
 // The owner always comes from the session, never from the browser.
@@ -93,6 +94,10 @@ export async function createCardAction(listId: unknown, data: unknown) {
 
 export async function updateCardAction(id: unknown, data: unknown) {
   return change(id, cardEditSchema, data, updateCard);
+}
+
+export async function moveCardAction(id: unknown, data: unknown) {
+  return change(id, cardMoveSchema, data, moveCard);
 }
 
 export async function deleteCardAction(id: unknown) {
