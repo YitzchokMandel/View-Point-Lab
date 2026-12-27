@@ -4,18 +4,18 @@ import { SHADES } from "@/components/look";
 import { COVERS, coverPath } from "@/config/covers";
 import { COLORS } from "@/config/looks";
 import { getProgress } from "@/lib/fun";
-import { boardSchema, cardEditSchema, listSchema } from "@/lib/validation";
+import { boardSchema, cardEditSchema, labelSchema, listSchema } from "@/lib/validation";
 
 it("accepts only the choices on offer", () => {
   const card = { title: "Card", listId: "list" };
   expect(boardSchema.parse({ name: "A", cover: "lake", icon: "" })).toEqual({ name: "A", cover: "lake", icon: null });
   expect(boardSchema.parse({ name: "A" }).cover).toBeUndefined(); // Left out means unchanged.
-  expect(cardEditSchema.parse({ ...card, sticker: "fire", color: "sky" })).toMatchObject({ sticker: "fire", color: "sky" });
+  expect(cardEditSchema.parse({ ...card, sticker: "fire" })).toMatchObject({ sticker: "fire" });
   expect(boardSchema.safeParse({ name: "A", cover: "../../secret" }).success).toBe(false);
   expect(boardSchema.safeParse({ name: "A", icon: "toString" }).success).toBe(false);
   expect(listSchema.safeParse({ name: "A", icon: "nope" }).success).toBe(false);
   expect(cardEditSchema.safeParse({ ...card, sticker: "<b>" }).success).toBe(false);
-  expect(cardEditSchema.safeParse({ ...card, color: "red" }).success).toBe(false);
+  expect(labelSchema.safeParse({ name: "A", color: "red" }).success).toBe(false);
 });
 
 it("has a file for every cover and shades for every color", () => {

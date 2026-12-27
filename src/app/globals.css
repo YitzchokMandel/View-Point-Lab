@@ -37,6 +37,7 @@
 
 @layer base {
   html { color-scheme: light; }
+  html:has(dialog[open]) { overflow: hidden; }
   body { @apply bg-canvas text-ink antialiased; }
   h1, h2, h3 { @apply font-semibold tracking-tight text-balance; }
   button, summary { cursor: pointer; }

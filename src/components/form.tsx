@@ -77,8 +77,8 @@ export function useForm<T extends z.ZodType>(schema: T, submit: (data: z.output<
     if (!parsed.success) {
       const found = fieldErrors(parsed.error);
       setErrors(found);
-      const first = [...form.elements].find((el) => el instanceof HTMLInputElement && found[el.name]);
-      (first as HTMLInputElement | undefined)?.focus();
+      const first = [...form.elements].find((el) => "name" in el && found[String(el.name)]);
+      (first as HTMLElement | undefined)?.focus();
       return;
     }
     setErrors({});

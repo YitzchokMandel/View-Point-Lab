@@ -14,8 +14,29 @@ import {
   updateList,
   updateCard,
 } from "@/lib/boards";
+import {
+  addItem,
+  createLabel,
+  deleteItem,
+  deleteLabel,
+  moveItem,
+  setCardLabel,
+  updateItem,
+  updateLabel,
+} from "@/lib/card-details";
 import { getSession } from "@/lib/session";
-import { boardSchema, cardEditSchema, cardMoveSchema, cardSchema, listSchema } from "@/lib/validation";
+import {
+  boardSchema,
+  cardEditSchema,
+  cardLabelSchema,
+  cardMoveSchema,
+  cardSchema,
+  itemEditSchema,
+  itemMoveSchema,
+  itemSchema,
+  labelSchema,
+  listSchema,
+} from "@/lib/validation";
 
 // Anyone can call these directly, so each one checks the login and its input.
 // The owner always comes from the session, never from the browser.
@@ -62,7 +83,7 @@ async function change<T>(
   id: unknown,
   schema: z.ZodType<T>,
   data: unknown,
-  run: (userId: string, id: string, input: T) => boolean,
+  run: (userId: string, id: string, input: T) => boolean | { error: string },
 ): Promise<Result> {
   const session = await getSession();
   if (!session) return LOGGED_OUT;
@@ -70,7 +91,9 @@ async function change<T>(
   if (!target.success) return GONE;
   const input = schema.safeParse(data);
   if (!input.success) return { error: input.error.issues[0].message };
-  if (!run(session.user.id, target.data, input.data)) return GONE;
+  const done = run(session.user.id, target.data, input.data);
+  if (!done) return GONE;
+  if (done !== true) return done;
   refresh();
   return { id: target.data };
 }
@@ -101,4 +124,38 @@ export async function moveCardAction(id: unknown, data: unknown) {
 
 export async function deleteCardAction(id: unknown) {
   return change(id, z.undefined(), undefined, deleteCard);
+}
+
+// ---- Labels and checklists ----
+
+export async function createLabelAction(boardId: unknown, data: unknown) {
+  return change(boardId, labelSchema, data, createLabel);
+}
+
+export async function updateLabelAction(id: unknown, data: unknown) {
+  return change(id, labelSchema, data, updateLabel);
+}
+
+export async function deleteLabelAction(id: unknown) {
+  return change(id, z.undefined(), undefined, deleteLabel);
+}
+
+export async function setCardLabelAction(cardId: unknown, data: unknown) {
+  return change(cardId, cardLabelSchema, data, setCardLabel);
+}
+
+export async function addItemAction(cardId: unknown, data: unknown) {
+  return change(cardId, itemSchema, data, addItem);
+}
+
+export async function updateItemAction(id: unknown, data: unknown) {
+  return change(id, itemEditSchema, data, updateItem);
+}
+
+export async function moveItemAction(id: unknown, data: unknown) {
+  return change(id, itemMoveSchema, data, moveItem);
+}
+
+export async function deleteItemAction(id: unknown) {
+  return change(id, z.undefined(), undefined, deleteItem);
 }

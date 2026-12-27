@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { COVERS } from "@/config/covers";
 import { COLORS, ICONS, STICKERS } from "@/config/looks";
+import { isRealDay } from "./due";
 
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;
@@ -58,6 +59,14 @@ const choice = (allowed: string[]) =>
     .refine((v) => !v || allowed.includes(v), "Choose one of the options shown.")
     .transform((v) => (v === undefined ? undefined : v || null));
 
+export const DESCRIPTION_MAX = 5000;
+
+/** Blank clears it; leaving it out changes nothing. Line breaks are saved the same way from every browser. */
+const optionalText = z
+  .string()
+  .nullish()
+  .transform((v) => (v === undefined ? undefined : v?.replace(/\r\n?/g, "\n").trim() || null));
+
 export const boardSchema = z.object({
   cover: choice(COVERS.map((c) => c.id)),
   icon: choice(ICONS.map((i) => i.id)),
@@ -74,11 +83,32 @@ export const cardSchema = z.object({
 });
 
 /** Editing a card can also move it to another list. */
-export const cardEditSchema = cardSchema.extend({
-  listId: z.string(),
-  sticker: choice(STICKERS.map((s) => s.id)),
-  color: choice(COLORS.map((c) => c.id)),
+export const cardEditSchema = cardSchema
+  .extend({
+    listId: z.string(),
+    sticker: choice(STICKERS.map((s) => s.id)),
+    description: optionalText.refine(
+      (v) => !v || v.length <= DESCRIPTION_MAX,
+      `Use ${DESCRIPTION_MAX.toLocaleString("en-US")} characters or fewer.`,
+    ),
+    dueDate: optionalText.refine((v) => !v || isRealDay(v), "Enter a real date."),
+    dueTime: optionalText.refine((v) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), "Enter a real time."),
+  })
+  .refine((card) => !card.dueTime || card.dueDate !== null, { path: ["dueDate"], message: "Choose a date to go with the time." });
+
+export const labelSchema = z.object({
+  name: z.string().trim().min(1, "Enter a label name.").max(30, "Use 30 characters or fewer."),
+  color: z.string().refine((v) => COLORS.some((c) => c.id === v), "Choose one of the colors shown."),
 });
+
+export const cardLabelSchema = z.object({ labelId: z.string(), on: z.boolean() });
+
+const itemText = z.string().trim().min(1, "Enter the item.").max(200, "Use 200 characters or fewer.");
+export const itemSchema = z.object({ text: itemText });
+export const itemEditSchema = z.union([itemSchema, z.object({ done: z.boolean() })]);
+export const itemMoveSchema = z.object({ by: z.union([z.literal(-1), z.literal(1)]) });
+
+export const dueSettingSchema = z.object({ dueDates: z.enum(["date", "time"]) });
 
 /** Where a dragged card was dropped. A null beforeId means the end of the list. */
 export const cardMoveSchema = z.object({ listId: z.string(), beforeId: z.string().nullable() });

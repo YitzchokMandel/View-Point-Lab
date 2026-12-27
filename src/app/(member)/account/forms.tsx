@@ -6,7 +6,8 @@ import { z } from "zod";
 import { Field, Notice, useForm } from "@/components/form";
 import { openBillingPage } from "@/components/open-billing-page";
 import { authClient, errorMessage } from "@/lib/auth-client";
-import { emailField, PASSWORD_MIN, passwordField, profileSchema, usernameField } from "@/lib/validation";
+import { dueSettingSchema, emailField, PASSWORD_MIN, passwordField, profileSchema, usernameField } from "@/lib/validation";
+import { saveDueSettingAction } from "./actions";
 
 export function ProfileForm(user: { firstName: string; lastName: string; phone: string }) {
   const router = useRouter();
@@ -23,6 +24,35 @@ export function ProfileForm(user: { firstName: string; lastName: string; phone: 
       <Field label="Phone number (optional)" name="phone" type="tel" autoComplete="tel" defaultValue={user.phone} error={errors.phone} />
       {message}
       <button className="btn" disabled={busy}>{busy ? "Saving…" : "Save details"}</button>
+    </form>
+  );
+}
+
+export function DueDatesForm({ showTimes }: { showTimes: boolean }) {
+  const { busy, message, formProps } = useForm(dueSettingSchema, async (data) => {
+    const { error } = await saveDueSettingAction(data);
+    return error ? { error } : { success: "Your setting is saved." };
+  });
+  const options = [
+    { value: "date", name: "Date only", example: "Such as Jan 5", on: !showTimes },
+    { value: "time", name: "Date and time", example: "Such as Jan 5, 3:00 PM. Adding a time is optional.", on: showTimes },
+  ];
+  return (
+    <form {...formProps} className="space-y-5">
+      <fieldset className="space-y-3">
+        <legend className="mb-3 text-muted">What due dates on your cards can include</legend>
+        {options.map((option) => (
+          <label key={option.value} className="flex cursor-pointer items-start gap-3">
+            <input type="radio" name="dueDates" value={option.value} defaultChecked={option.on} className="mt-1 size-4 accent-accent" />
+            <span>
+              <span className="block font-medium">{option.name}</span>
+              <span className="block text-sm text-muted">{option.example}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {message}
+      <button className="btn" disabled={busy}>{busy ? "Saving…" : "Save setting"}</button>
     </form>
   );
 }

@@ -5,16 +5,16 @@ import { COLORS, ICONS, STICKERS } from "@/config/looks";
 import { LookIcon, SHADES } from "./look";
 
 type Option = { id: string; name: string; picture: React.ReactNode };
-type PickerProps = { label: string; name: string; options: Option[]; defaultValue?: string | null; tile?: string };
+type PickerProps = { label: string; name: string; options: Option[]; defaultValue?: string | null; tile?: string; required?: boolean };
 
 /** Radio buttons that look like tiles, so the arrow keys and screen readers work as usual. */
-function Picker({ label, name, options, defaultValue, tile = "size-11" }: PickerProps) {
+function Picker({ label, name, options, defaultValue, tile = "size-11", required }: PickerProps) {
   const none = { id: "", name: "None", picture: <Ban aria-hidden className="size-5 text-muted" /> };
   return (
     <fieldset>
       <legend className="font-medium">{label}</legend>
       <div className="mt-1.5 flex flex-wrap gap-2">
-        {[none, ...options].map((option) => (
+        {(required ? options : [none, ...options]).map((option) => (
           <label key={option.id} title={option.name} className="relative cursor-pointer">
             <input
               type="radio"
@@ -56,7 +56,8 @@ export function StickerPicker({ defaultValue }: Props) {
   return <Picker label="Sticker" name="sticker" options={options} defaultValue={defaultValue} />;
 }
 
-export function ColorPicker({ defaultValue }: Props) {
+/** One color is always chosen. */
+export function ColorPicker({ defaultValue = COLORS[0].id }: Props) {
   const options = COLORS.map((c) => ({ ...c, picture: <span aria-hidden className={`size-full ${SHADES[c.id].solid}`} /> }));
-  return <Picker label="Color" name="color" options={options} defaultValue={defaultValue} />;
+  return <Picker label="Color" name="color" options={options} defaultValue={defaultValue} required />;
 }

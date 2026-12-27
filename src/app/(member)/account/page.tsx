@@ -1,4 +1,4 @@
-import { AtSign, CreditCard, KeyRound, type LucideIcon, Mail, User } from "lucide-react";
+import { AtSign, CalendarClock, CreditCard, KeyRound, type LucideIcon, Mail, User } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Notice } from "@/components/form";
@@ -6,7 +6,8 @@ import { PAYMENTS_ENABLED, planName } from "@/config/plans";
 import type { Access } from "@/lib/access";
 import { getAccess, getCustomerId } from "@/lib/billing";
 import { requireUser } from "@/lib/session";
-import { EmailForm, ManageBilling, PasswordForm, ProfileForm, UsernameForm } from "./forms";
+import { showsDueTimes } from "@/lib/settings";
+import { DueDatesForm, EmailForm, ManageBilling, PasswordForm, ProfileForm, UsernameForm } from "./forms";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -60,6 +61,9 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
       </Section>)}
       <Section title="Your details" icon={User}>
         <ProfileForm firstName={user.firstName} lastName={user.lastName} phone={user.phone ?? ""} />
+      </Section>
+      <Section title="Due dates" icon={CalendarClock}>
+        <DueDatesForm showTimes={showsDueTimes(user.id)} />
       </Section>
       <Section title="Username" icon={AtSign}>
         <UsernameForm username={user.displayUsername ?? user.username ?? ""} />

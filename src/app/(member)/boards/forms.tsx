@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { Check, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Field, Notice, useForm } from "@/components/form";
@@ -92,6 +92,15 @@ export function DeleteButton({ label, question, remove, onDeleted }: DeleteButto
         {busy ? "One moment…" : label}
       </button>
       {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  );
+}
+
+export function SaveOrCancel({ busy, onCancel }: { busy: boolean; onCancel: () => void }) {
+  return (
+    <div className="flex gap-2">
+      <button className="btn" disabled={busy}><Check aria-hidden className="size-5" />{busy ? "Saving…" : "Save"}</button>
+      <button type="button" className="btn-quiet" disabled={busy} onClick={onCancel}><X aria-hidden className="size-5" />Cancel</button>
     </div>
   );
 }

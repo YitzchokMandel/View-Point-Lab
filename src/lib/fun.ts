@@ -1,6 +1,12 @@
 /** Cards in a list with this name count as finished. */
 export const isDoneList = (name: string) => name.trim().toLowerCase() === "done";
 
+/** True when a card goes from an unfinished list into a finished one. */
+export function finishes(lists: { id: string; name: string }[], fromId: string, toId: string) {
+  const isDone = (id: string) => lists.some((l) => l.id === id && isDoneList(l.name));
+  return isDone(toId) && !isDone(fromId);
+}
+
 /** How far along a board is, or null if there's nothing to measure. */
 export function getProgress(lists: { name: string; cards: unknown[] }[]) {
   const total = lists.reduce((n, l) => n + l.cards.length, 0);
@@ -61,12 +67,17 @@ export function playSound(tune: keyof typeof TUNES) {
   } catch {} // A missing sound should never get in the way.
 }
 
-/** For a card that has just been finished. */
-export async function celebrate() {
+/** For something just finished. Inside a pop-up window, pass the window, or the confetti would fall behind it. */
+export async function celebrate(popup?: HTMLElement | null) {
   playSound("done");
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   try {
     const { default: confetti } = await import("canvas-confetti");
-    void confetti({ particleCount: 110, spread: 80, origin: { y: 0.65 }, disableForReducedMotion: true });
+    if (!popup) return void confetti({ particleCount: 110, spread: 80, origin: { y: 0.65 } });
+    const canvas = document.createElement("canvas");
+    canvas.className = "pointer-events-none fixed inset-0 size-full";
+    popup.append(canvas);
+    await confetti.create(canvas, { resize: true })({ particleCount: 60, spread: 70, origin: { y: 0.65 } });
+    canvas.remove();
   } catch {} // Nor should missing confetti.
 }

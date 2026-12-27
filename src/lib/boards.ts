@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, getTableColumns, isNull, max } from "drizzle-orm";
 import { db } from "@/db";
-import { board, card, image, list } from "@/db/schema";
+import { board, card, cardLabel, checklistItem, image, label, list } from "@/db/schema";
 
 // Every function takes the logged-in user's ID and only touches that person's
 // boards. Someone else's board looks exactly like one that doesn't exist.
@@ -11,7 +11,14 @@ const owned = (userId: string, id: string) => and(eq(board.id, id), eq(board.use
 /** Undefined leaves a value as it is; null clears it. */
 type BoardInput = { name: string; cover?: string | null; icon?: string | null };
 type ListInput = { name: string; icon?: string | null };
-type CardInput = { title: string; listId: string; sticker?: string | null; color?: string | null };
+type CardInput = {
+  title: string;
+  listId: string;
+  sticker?: string | null;
+  description?: string | null;
+  dueDate?: string | null;
+  dueTime?: string | null;
+};
 
 const boards = () =>
   db
@@ -84,7 +91,9 @@ export function getLists(userId: string, boardId: string) {
       listId: card.listId,
       title: card.title,
       sticker: card.sticker,
-      color: card.color,
+      description: card.description,
+      dueDate: card.dueDate,
+      dueTime: card.dueTime,
       imageId: image.id,
     })
     .from(card)
@@ -93,10 +102,30 @@ export function getLists(userId: string, boardId: string) {
     .where(eq(list.boardId, boardId))
     .orderBy(asc(card.position))
     .all();
-  return lists.map((l) => ({ ...l, cards: cards.filter((c) => c.listId === l.id) }));
+  const labels = db
+    .select({ cardId: cardLabel.cardId, labelId: cardLabel.labelId })
+    .from(cardLabel)
+    .innerJoin(label, eq(cardLabel.labelId, label.id))
+    .where(eq(label.boardId, boardId))
+    .all();
+  const items = db
+    .select({ id: checklistItem.id, cardId: checklistItem.cardId, text: checklistItem.text, done: checklistItem.done })
+    .from(checklistItem)
+    .innerJoin(card, eq(checklistItem.cardId, card.id))
+    .innerJoin(list, eq(card.listId, list.id))
+    .where(eq(list.boardId, boardId))
+    .orderBy(asc(checklistItem.position))
+    .all();
+  const full = cards.map((c) => ({
+    ...c,
+    labelIds: labels.filter((l) => l.cardId === c.id).map((l) => l.labelId),
+    checklist: items.filter((i) => i.cardId === c.id),
+  }));
+  return lists.map((l) => ({ ...l, cards: full.filter((c) => c.listId === l.id) }));
 }
 
 export type ListWithCards = ReturnType<typeof getLists>[number];
+export type Card = ListWithCards["cards"][number];
 
 /** The new list's ID, or undefined if this person has no such board. */
 export function createList(userId: string, boardId: string, { name, icon }: ListInput) {
@@ -127,11 +156,13 @@ export function createCard(userId: string, listId: string, title: string) {
 }
 
 /** Changes the card. A different list on the same board moves the card to the end of it. */
-export function updateCard(userId: string, id: string, { title, listId, sticker, color }: CardInput) {
+export function updateCard(userId: string, id: string, { listId, ...input }: CardInput) {
   const current = getCard(userId, id);
   if (!current || getList(userId, listId)?.boardId !== current.boardId) return false;
   const move = listId === current.listId ? {} : { listId, position: endOfList(listId) };
-  return db.update(card).set({ title, sticker, color, ...move }).where(eq(card.id, id)).run().changes > 0;
+  // A time means nothing without a date.
+  const dueTime = input.dueDate === null ? null : input.dueTime;
+  return db.update(card).set({ ...input, dueTime, ...move }).where(eq(card.id, id)).run().changes > 0;
 }
 
 /** Puts a card just before another one, or at the end of the list if that card is gone or null. */

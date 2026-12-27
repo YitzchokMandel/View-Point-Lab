@@ -5,8 +5,11 @@ import { BoardCover, LookIcon } from "@/components/look";
 import { PAYMENTS_ENABLED, planName } from "@/config/plans";
 import { getAccess } from "@/lib/billing";
 import { listBoards } from "@/lib/boards";
+import { getDueCards } from "@/lib/card-details";
 import { requireUser } from "@/lib/session";
+import { showsDueTimes } from "@/lib/settings";
 import { CreateBoardForm } from "../boards/forms";
+import { DueSoon } from "./due-soon";
 import { PaymentPending } from "./payment-pending";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -31,6 +34,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         )}
       </p>
       {checkout === "done" && access.plan === "free" && <PaymentPending />}
+      <DueSoon cards={getDueCards(user.id)} showTimes={showsDueTimes(user.id)} />
       <section className="mt-8">
         <h2 className="text-xl">Your boards</h2>
         {boards.length === 0 ? (

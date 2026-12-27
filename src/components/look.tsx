@@ -20,14 +20,14 @@ export function LookIcon({ id, className = "size-5" }: { id: string | null; clas
 }
 
 // Written out in full, because Tailwind only finds complete class names.
-type Shades = { solid: string; soft: string; top: string; left: string };
+type Shades = { solid: string; soft: string; top: string };
 export const SHADES: Record<string, Shades> = {
-  coral: { solid: "bg-coral", soft: "bg-coral-soft text-coral-dark", top: "border-t-coral", left: "border-l-coral" },
-  amber: { solid: "bg-amber", soft: "bg-amber-soft text-amber-dark", top: "border-t-amber", left: "border-l-amber" },
-  sky: { solid: "bg-sky", soft: "bg-sky-soft text-sky-dark", top: "border-t-sky", left: "border-l-sky" },
-  violet: { solid: "bg-violet", soft: "bg-violet-soft text-violet-dark", top: "border-t-violet", left: "border-l-violet" },
-  pink: { solid: "bg-pink", soft: "bg-pink-soft text-pink-dark", top: "border-t-pink", left: "border-l-pink" },
-  green: { solid: "bg-green", soft: "bg-green-soft text-green-dark", top: "border-t-green", left: "border-l-green" },
+  coral: { solid: "bg-coral", soft: "bg-coral-soft text-coral-dark", top: "border-t-coral" },
+  amber: { solid: "bg-amber", soft: "bg-amber-soft text-amber-dark", top: "border-t-amber" },
+  sky: { solid: "bg-sky", soft: "bg-sky-soft text-sky-dark", top: "border-t-sky" },
+  violet: { solid: "bg-violet", soft: "bg-violet-soft text-violet-dark", top: "border-t-violet" },
+  pink: { solid: "bg-pink", soft: "bg-pink-soft text-pink-dark", top: "border-t-pink" },
+  green: { solid: "bg-green", soft: "bg-green-soft text-green-dark", top: "border-t-green" },
 };
 
 export const shadesAt = (index: number) => SHADES[COLORS[index % COLORS.length].id];

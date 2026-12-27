@@ -4,17 +4,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BoardCover, LookIcon } from "@/components/look";
 import { getBoard, getLists } from "@/lib/boards";
+import { getLabels } from "@/lib/card-details";
 import { requireUser } from "@/lib/session";
+import { showsDueTimes } from "@/lib/settings";
 import { BoardSettingsForm, DeleteBoardButton } from "../forms";
 import { ImageUpload } from "../image-upload";
 import { Lists } from "../lists";
 
 export const metadata: Metadata = { title: "Board" };
 
-export default async function BoardPage({ params }: PageProps<"/boards/[id]">) {
+export default async function BoardPage({ params, searchParams }: PageProps<"/boards/[id]">) {
   const user = await requireUser();
   const board = getBoard(user.id, (await params).id);
   if (!board) notFound();
+  const { card } = await searchParams;
 
   return (
     <>
@@ -31,9 +34,15 @@ export default async function BoardPage({ params }: PageProps<"/boards/[id]">) {
         </div>
       </div>
       <p className="mt-3 flex items-center gap-2 text-muted">
-        <Lock aria-hidden className="size-4 shrink-0" />Only you can see this board. Drag a card to move it.
+        <Lock aria-hidden className="size-4 shrink-0" />Only you can see this board. Click a card to open it, or drag it to move it.
       </p>
-      <Lists boardId={board.id} lists={getLists(user.id, board.id)} />
+      <Lists
+        boardId={board.id}
+        lists={getLists(user.id, board.id)}
+        labels={getLabels(user.id, board.id)}
+        showTimes={showsDueTimes(user.id)}
+        startCardId={typeof card === "string" ? card : undefined}
+      />
       <details className="panel mt-8 p-6">
         <summary className="font-medium">
           <Settings aria-hidden className="mr-2 inline size-5 align-text-bottom" />Board settings

@@ -130,12 +130,12 @@ it("refuses bad input", async () => {
 });
 
 it("saves looks, and leaves them alone when they aren't mentioned", async () => {
-  await updateCardAction(milk, { title: "Milk", listId: todo, sticker: "fire", color: "sky" });
+  await updateCardAction(milk, { title: "Milk", listId: todo, sticker: "fire" });
   await updateListAction(todo, { name: "To do", icon: "star" });
   await moveCardAction(milk, { listId: done, beforeId: null });
   await updateCardAction(milk, { title: "Oat milk", listId: todo });
-  expect(getLists("ada", boardId)[0]).toMatchObject({ icon: "star", cards: [{ title: "Oat milk", sticker: "fire", color: "sky" }] });
-  expect((await updateCardAction(milk, { title: "Milk", listId: todo, color: "plaid" })).error).toBeTruthy();
-  await updateCardAction(milk, { title: "Milk", listId: todo, sticker: "", color: "" });
-  expect(getLists("ada", boardId)[0].cards[0]).toMatchObject({ sticker: null, color: null });
+  expect(getLists("ada", boardId)[0]).toMatchObject({ icon: "star", cards: [{ title: "Oat milk", sticker: "fire" }] });
+  expect((await updateCardAction(milk, { title: "Milk", listId: todo, sticker: "plaid" })).error).toBeTruthy();
+  await updateCardAction(milk, { title: "Milk", listId: todo, sticker: "" });
+  expect(getLists("ada", boardId)[0].cards[0]).toMatchObject({ sticker: null });
 });

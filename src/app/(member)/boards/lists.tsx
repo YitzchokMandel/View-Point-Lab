@@ -1,29 +1,25 @@
 "use client";
 
-import { Check, Lightbulb, Pencil, Plus, X } from "lucide-react";
-import Image from "next/image";
-import { startTransition, useId, useOptimistic, useState } from "react";
+import { Lightbulb, Pencil, Plus } from "lucide-react";
+import { startTransition, useOptimistic, useState } from "react";
 import { Field, Notice, useForm } from "@/components/form";
-import { LookIcon, SHADES, shadesAt } from "@/components/look";
-import { ColorPicker, IconPicker, StickerPicker } from "@/components/picker";
-import { STICKERS } from "@/config/looks";
+import { LookIcon, shadesAt } from "@/components/look";
+import { IconPicker } from "@/components/picker";
 import type { ListWithCards } from "@/lib/boards";
-import { celebrate, getProgress, isDoneList, playSound } from "@/lib/fun";
-import { cardEditSchema, cardSchema, listSchema } from "@/lib/validation";
+import type { Label } from "@/lib/card-details";
+import { celebrate, finishes, getProgress, isDoneList, playSound } from "@/lib/fun";
+import { cardSchema, listSchema } from "@/lib/validation";
 import {
   createCardAction,
   createListAction,
-  deleteCardAction,
   deleteListAction,
   moveCardAction,
   updateListAction,
-  updateCardAction,
 } from "./actions";
-import { DeleteButton } from "./forms";
-import { ImageUpload } from "./image-upload";
-
-type Card = ListWithCards["cards"][number];
-type ListName = { id: string; name: string };
+import { DeleteButton, SaveOrCancel } from "./forms";
+import { CardItem } from "./card-item";
+import { CardWindow } from "./card-window";
+import { LabelFilter } from "./labels";
 
 type Drop = { listId: string; beforeId: string | null };
 
@@ -41,12 +37,6 @@ function withMove(lists: ListWithCards[], { cardId, listId, beforeId }: Drop & {
   });
 }
 
-/** True when a card goes from an unfinished list into a finished one. */
-function finishes(lists: ListName[], fromId: string, toId: string) {
-  const isDone = (id: string) => lists.some((l) => l.id === id && isDoneList(l.name));
-  return isDone(toId) && !isDone(fromId);
-}
-
 /** Which card the pointer is above. Null means the end of the list. */
 function cardBelow(section: HTMLElement, y: number, draggedId: string) {
   for (const item of section.querySelectorAll<HTMLElement>("[data-card]")) {
@@ -57,12 +47,33 @@ function cardBelow(section: HTMLElement, y: number, draggedId: string) {
   return null;
 }
 
-export function Lists({ boardId, lists: saved }: { boardId: string; lists: ListWithCards[] }) {
+type ListsProps = {
+  boardId: string;
+  lists: ListWithCards[];
+  labels: Label[];
+  /** The person's setting: whether due dates also have a time. */
+  showTimes: boolean;
+  /** A card to open straight away. */
+  startCardId?: string;
+};
+
+export function Lists({ boardId, lists: saved, labels, showTimes, startCardId }: ListsProps) {
   const [lists, showMove] = useOptimistic(saved, withMove);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
   const [error, setError] = useState("");
+  const [openId, setOpenId] = useState(startCardId);
+  const [picked, setPicked] = useState<string[]>([]);
   const names = lists.map(({ id, name }) => ({ id, name }));
+  const openCard = lists.flatMap((l) => l.cards).find((c) => c.id === openId);
+  const filter = picked.filter((id) => labels.some((l) => l.id === id)); // A picked label may have been deleted.
+  const isShown = (card: { labelIds: string[] }) => !filter.length || card.labelIds.some((id) => filter.includes(id));
+
+  function closeCard() {
+    setOpenId(undefined);
+    // Otherwise a refresh would open the card again.
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+  }
 
   function stopDragging() {
     setDraggedId(null);
@@ -100,9 +111,11 @@ export function Lists({ boardId, lists: saved }: { boardId: string; lists: ListW
     <>
       {error && <div className="mt-6"><Notice tone="error">{error}</Notice></div>}
       <Progress lists={lists} />
+      <LabelFilter labels={labels} picked={filter} onChange={setPicked} />
       <div className="mt-6 flex items-start gap-4 overflow-x-auto p-1 pb-4">
         {lists.map((list, i) => {
           const target = drop?.listId === list.id ? drop : null;
+          const cards = list.cards.filter(isShown);
           return (
             <section
               key={list.id}
@@ -123,13 +136,17 @@ export function Lists({ boardId, lists: saved }: { boardId: string; lists: ListW
               }}
             >
               <ListHeading list={list} badge={shadesAt(i).soft} />
-              {(list.cards.length > 0 || target) && (
+              {(cards.length > 0 || target) && (
                 <ul className="space-y-2">
-                  {list.cards.map((card) => (
+                  {cards.map((card) => (
                     <CardItem
                       key={card.id}
                       card={card}
-                      lists={names}
+                      boardId={boardId}
+                      labels={labels}
+                      showTimes={showTimes}
+                      done={isDoneList(list.name)}
+                      onOpen={() => setOpenId(card.id)}
                       dragged={card.id === draggedId}
                       dropHere={target?.beforeId === card.id}
                       onDragStart={() => setDraggedId(card.id)}
@@ -139,12 +156,26 @@ export function Lists({ boardId, lists: saved }: { boardId: string; lists: ListW
                   {target?.beforeId === null && <li aria-hidden className="h-1 rounded-full bg-accent" />}
                 </ul>
               )}
+              {cards.length < list.cards.length && (
+                <p className="text-sm text-muted">{list.cards.length - cards.length} hidden by the label filter</p>
+              )}
               <AddCardForm listId={list.id} />
             </section>
           );
         })}
         <AddListForm boardId={boardId} />
       </div>
+      {openCard && (
+        <CardWindow
+          key={openCard.id}
+          card={openCard}
+          boardId={boardId}
+          lists={names}
+          labels={labels}
+          showTimes={showTimes}
+          onClose={closeCard}
+        />
+      )}
     </>
   );
 }
@@ -214,99 +245,6 @@ function ListHeading({ list, badge }: { list: ListWithCards; badge: string }) {
         question={`Delete "${list.name}" and all its cards? This can't be undone.`}
         remove={() => deleteListAction(list.id)}
       />
-    </div>
-  );
-}
-
-type CardItemProps = {
-  card: Card;
-  lists: ListName[];
-  dragged: boolean;
-  /** Shows a line above this card: the dragged one would land there. */
-  dropHere: boolean;
-  onDragStart: () => void;
-  onDragEnd: () => void;
-};
-
-function CardItem({ card, lists, dragged, dropHere, onDragStart, onDragEnd }: CardItemProps) {
-  const [editing, setEditing] = useState(false);
-  const selectId = useId();
-  const { errors, busy, message, formProps } = useForm(cardEditSchema, async (data) => {
-    const { error } = await updateCardAction(card.id, data);
-    if (error !== undefined) return { error };
-    setEditing(false);
-    if (finishes(lists, card.listId, data.listId)) void celebrate();
-  });
-  const sticker = STICKERS.find((s) => s.id === card.sticker);
-  if (!editing) {
-    return (
-      <li
-        data-card={card.id}
-        draggable
-        onDragStart={(event) => {
-          event.dataTransfer.effectAllowed = "move";
-          // Not plain text, so a stray drop can't type the ID into a text box.
-          event.dataTransfer.setData("application/x-tralo-card", card.id);
-          onDragStart();
-        }}
-        onDragEnd={onDragEnd}
-        className={`pop-in relative cursor-grab rounded-xl border border-line bg-white p-3 shadow-soft motion-safe:transition ${card.color ? `border-l-6 ${SHADES[card.color]?.left ?? ""}` : ""} ${dragged ? "opacity-50 motion-safe:rotate-3" : ""}`}
-      >
-        {dropHere && <span aria-hidden className="absolute inset-x-0 -top-2 h-1 rounded-full bg-accent" />}
-        {card.imageId && (
-          <span className="relative mb-3 block h-32 overflow-hidden rounded-lg">
-            {/* Not draggable itself, so dragging it drags the card. */}
-            <Image src={`/api/images/${card.imageId}`} alt="" fill sizes="16rem" unoptimized draggable={false} className="object-cover" />
-          </span>
-        )}
-        <div className="flex items-start gap-2">
-          {sticker && <span role="img" aria-label={sticker.name} className="text-xl leading-7">{sticker.emoji}</span>}
-          <span className="min-w-0 flex-1 self-center wrap-anywhere">{card.title}</span>
-          <button type="button" className="icon-btn" title="Edit card" aria-label={`Edit card ${card.title}`} onClick={() => setEditing(true)}>
-            <Pencil aria-hidden className="size-4" />
-          </button>
-        </div>
-      </li>
-    );
-  }
-  return (
-    <li data-card={card.id} className="relative space-y-4 rounded-xl border border-line bg-white p-3 shadow-soft">
-      {dropHere && <span aria-hidden className="absolute inset-x-0 -top-2 h-1 rounded-full bg-accent" />}
-      <form {...formProps} className="space-y-3">
-        <Field label="Card title" name="title" autoComplete="off" autoFocus defaultValue={card.title} error={errors.title} />
-        <div>
-          <label htmlFor={selectId} className="font-medium">List</label>
-          <select
-            id={selectId}
-            name="listId"
-            defaultValue={card.listId}
-            className="mt-1.5 block min-h-11 w-full rounded-lg border border-field bg-white px-3 py-2"
-          >
-            {lists.map((list) => (
-              <option key={list.id} value={list.id}>{list.name}</option>
-            ))}
-          </select>
-        </div>
-        <StickerPicker defaultValue={card.sticker} />
-        <ColorPicker defaultValue={card.color} />
-        {message}
-        <SaveOrCancel busy={busy} onCancel={() => setEditing(false)} />
-      </form>
-      <ImageUpload target={`card=${card.id}`} imageId={card.imageId} />
-      <DeleteButton
-        label="Delete card"
-        question={`Delete "${card.title}"? This can't be undone.`}
-        remove={() => deleteCardAction(card.id)}
-      />
-    </li>
-  );
-}
-
-function SaveOrCancel({ busy, onCancel }: { busy: boolean; onCancel: () => void }) {
-  return (
-    <div className="flex gap-2">
-      <button className="btn" disabled={busy}><Check aria-hidden className="size-5" />{busy ? "Saving…" : "Save"}</button>
-      <button type="button" className="btn-quiet" disabled={busy} onClick={onCancel}><X aria-hidden className="size-5" />Cancel</button>
     </div>
   );
 }

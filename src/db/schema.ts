@@ -1,4 +1,4 @@
-import { blob, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { blob, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 const date = (name: string) => integer(name, { mode: "timestamp_ms" });
 
@@ -16,6 +16,8 @@ export const user = sqliteTable("user", {
   username: text("username").unique(),
   displayUsername: text("display_username"),
   image: text("image"),
+  /** A setting: true if due dates can also have a time. */
+  dueTimes: integer("due_times", { mode: "boolean" }).notNull().default(false),
   createdAt: date("created_at").notNull(),
   updatedAt: date("updated_at").notNull(),
 });
@@ -123,11 +125,57 @@ export const card = sqliteTable(
       .references(() => list.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     sticker: text("sticker"),
-    color: text("color"),
+    description: text("description"),
+    /** Like 2027-01-05, by the person's own calendar. */
+    dueDate: text("due_date"),
+    /** Like 15:00, by the person's own clock. Only used with a date. */
+    dueTime: text("due_time"),
     /** Lowest first. */
     position: integer("position").notNull(),
   },
   (t) => [index("card_list_idx").on(t.listId)],
+);
+
+/** Each board has its own labels, and a card can have several. */
+export const label = sqliteTable(
+  "label",
+  {
+    id: text("id").primaryKey(),
+    boardId: text("board_id")
+      .notNull()
+      .references(() => board.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    color: text("color").notNull(),
+  },
+  (t) => [index("label_board_idx").on(t.boardId)],
+);
+
+export const cardLabel = sqliteTable(
+  "card_label",
+  {
+    cardId: text("card_id")
+      .notNull()
+      .references(() => card.id, { onDelete: "cascade" }),
+    labelId: text("label_id")
+      .notNull()
+      .references(() => label.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.cardId, t.labelId] }), index("card_label_label_idx").on(t.labelId)],
+);
+
+export const checklistItem = sqliteTable(
+  "checklist_item",
+  {
+    id: text("id").primaryKey(),
+    cardId: text("card_id")
+      .notNull()
+      .references(() => card.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    done: integer("done", { mode: "boolean" }).notNull().default(false),
+    /** Lowest first. */
+    position: integer("position").notNull(),
+  },
+  (t) => [index("checklist_item_card_idx").on(t.cardId)],
 );
 
 /** Uploaded pictures. Kept here so deleting a card or board deletes its pictures too. */
