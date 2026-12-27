@@ -80,6 +80,21 @@ export const rateLimit = sqliteTable("rate_limit", {
   lastRequest: integer("last_request").notNull(),
 });
 
+// ---- Boards. Each one belongs to exactly one person. ----
+
+export const board = sqliteTable(
+  "board",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: date("created_at").notNull(),
+  },
+  (t) => [index("board_user_idx").on(t.userId)],
+);
+
 // ---- Payments. Card details are never stored here, only Stripe's IDs. ----
 
 export const billingCustomer = sqliteTable("billing_customer", {

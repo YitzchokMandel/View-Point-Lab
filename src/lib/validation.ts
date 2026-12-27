@@ -48,6 +48,10 @@ export const signUpSchema = profileSchema.extend({
   password: passwordField,
 });
 
+export const boardSchema = z.object({
+  name: z.string().trim().min(1, "Enter a board name.").max(80, "Use 80 characters or fewer."),
+});
+
 export type FieldErrors = Record<string, string | undefined>;
 
 /** The first problem for each field, ready to show next to it. */

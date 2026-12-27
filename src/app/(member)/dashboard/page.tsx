@@ -1,23 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { includesPlan, PAYMENTS_ENABLED, type Plan, planName } from "@/config/plans";
+import { PAYMENTS_ENABLED, planName } from "@/config/plans";
 import { getAccess } from "@/lib/billing";
+import { listBoards } from "@/lib/boards";
 import { requireUser } from "@/lib/session";
+import { CreateBoardForm } from "../boards/forms";
 import { PaymentPending } from "./payment-pending";
 
 export const metadata: Metadata = { title: "Dashboard" };
-
-// Placeholders: replace these with Tralo's real features.
-const FEATURES: { name: string; plan: Plan }[] = [
-  { name: "First sample feature", plan: "free" },
-  { name: "Second sample feature", plan: "basic" },
-  { name: "Third sample feature", plan: "pro" },
-];
 
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const user = await requireUser();
   const { checkout } = await searchParams;
   const access = getAccess(user.id);
+  const boards = listBoards(user.id);
 
   return (
     <>
@@ -33,18 +29,28 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         )}
       </p>
       {checkout === "done" && access.plan === "free" && <PaymentPending />}
-      <ul className="mt-8 divide-y divide-line border-y border-line">
-        {FEATURES.map((feature) => (
-          <li key={feature.name} className="flex flex-wrap items-center justify-between gap-3 py-5">
-            <h2 className="text-lg">{feature.name}</h2>
-            {includesPlan(access.plan, feature.plan) ? (
-              <span className="font-medium text-accent">Available</span>
-            ) : (
-              <Link href="/choose-plan" className="btn-quiet">Unlock with {planName(feature.plan)}</Link>
-            )}
-          </li>
-        ))}
-      </ul>
+      <section className="mt-8">
+        <h2 className="text-xl">Your boards</h2>
+        {boards.length === 0 ? (
+          <p className="mt-2 text-muted">You don&apos;t have any boards yet. Create your first one below.</p>
+        ) : (
+          <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {boards.map((board) => (
+              <li key={board.id}>
+                <Link
+                  href={`/boards/${board.id}`}
+                  className="block h-full min-h-24 rounded-lg border border-line bg-wash p-4 font-semibold wrap-anywhere hover:border-accent"
+                >
+                  {board.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="mt-10 border-t border-line pt-8">
+        <CreateBoardForm />
+      </section>
     </>
   );
 }
