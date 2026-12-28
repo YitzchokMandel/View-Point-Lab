@@ -4,9 +4,12 @@ import { Check, Square } from "lucide-react";
 import Image from "next/image";
 import { DueBadge } from "@/components/due-badge";
 import { LastChanged } from "@/components/last-changed";
+import { PersonName } from "@/components/person-name";
+import type { Person } from "@/lib/board-access";
 import type { Card } from "@/lib/boards";
 import type { Label } from "@/lib/card-details";
 import { CardDialog } from "./card-dialog";
+import { Comments } from "./comments";
 import { LabelChips } from "./labels";
 
 type CardViewProps = {
@@ -14,13 +17,15 @@ type CardViewProps = {
   listName: string;
   done: boolean;
   labels: Label[];
+  members: Person[];
   showTimes: boolean;
   onClose: () => void;
 };
 
 /** A card for someone who can look but not change anything. */
-export function CardView({ card, listName, done, labels, showTimes, onClose }: CardViewProps) {
+export function CardView({ card, listName, done, labels, members, showTimes, onClose }: CardViewProps) {
   const ticked = card.checklist.filter((item) => item.done).length;
+  const assigned = members.filter((m) => card.memberIds.includes(m.id));
   return (
     <CardDialog title={card.title} onAsk={onClose} onClosed={onClose}>
       <div className="mt-4 space-y-6">
@@ -33,6 +38,12 @@ export function CardView({ card, listName, done, labels, showTimes, onClose }: C
           <div className="relative h-64 overflow-hidden rounded-xl bg-wash sm:h-80">
             <Image src={`/api/images/${card.imageId}`} alt="" fill sizes="56rem" unoptimized className="object-contain" />
           </div>
+        )}
+        {assigned.length > 0 && (
+          <section>
+            <h3 className="font-medium">Assigned to</h3>
+            <ul className="mt-1">{assigned.map((m) => <li key={m.id}><PersonName person={m} /></li>)}</ul>
+          </section>
         )}
         <section>
           <h3 className="font-medium">Description</h3>
@@ -60,6 +71,7 @@ export function CardView({ card, listName, done, labels, showTimes, onClose }: C
             </ul>
           </section>
         )}
+        {card.comments.length > 0 && <Comments card={card} />}
         <LastChanged by={card.changedBy} at={card.changedAt} />
       </div>
     </CardDialog>

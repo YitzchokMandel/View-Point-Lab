@@ -4,7 +4,7 @@ import { useNow } from "./use-now";
 
 const words = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
-function ago(date: Date, now: Date) {
+export function ago(date: Date, now: Date) {
   const minutes = Math.round((now.getTime() - date.getTime()) / 60_000);
   if (minutes < 1) return "just now";
   if (minutes < 60) return words.format(-minutes, "minute");

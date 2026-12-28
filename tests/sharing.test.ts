@@ -87,9 +87,11 @@ it("shows an added person only the boards that were picked", async () => {
 it("refuses every change from a viewer", async () => {
   await ok(boardActions.createLabelAction(trip, { name: "Urgent", color: "coral" }));
   await ok(boardActions.addItemAction(cardId, { text: "Socks" }));
+  await ok(boardActions.addCommentAction(cardId, { text: "Hi" }));
   await ok(share());
   const labelId = getLabels("ada", trip)[0].id;
   const itemId = getLists("ada", trip)[0].cards[0].checklist[0].id;
+  const commentId = getLists("ada", trip)[0].cards[0].comments[0].id;
   const before = JSON.stringify([getBoard("ada", trip), getLists("ada", trip), getLabels("ada", trip), listViewers("ada")]);
   login.id = "bob";
   const attempts: Record<string, () => Promise<{ error?: string }>> = {
@@ -110,6 +112,9 @@ it("refuses every change from a viewer", async () => {
     updateItemAction: () => boardActions.updateItemAction(itemId, { done: true }),
     moveItemAction: () => boardActions.moveItemAction(itemId, { by: 1 }),
     deleteItemAction: () => boardActions.deleteItemAction(itemId),
+    setCardMemberAction: () => boardActions.setCardMemberAction(cardId, { memberId: "bob", on: true }),
+    addCommentAction: () => boardActions.addCommentAction(cardId, { text: "x" }),
+    deleteCommentAction: () => boardActions.deleteCommentAction(commentId),
   };
   // A new board action must be added here too. Creating your own board is the one thing anyone may do.
   expect(Object.keys(attempts).sort()).toEqual(Object.keys(boardActions).filter((n) => n !== "createBoardAction").sort());

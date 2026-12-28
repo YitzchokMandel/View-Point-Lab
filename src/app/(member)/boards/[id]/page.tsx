@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BoardCover, LookIcon } from "@/components/look";
-import { openBoard } from "@/lib/board-access";
+import { boardMembers, openBoard } from "@/lib/board-access";
 import { getLists } from "@/lib/boards";
 import { getLabels } from "@/lib/card-details";
 import { accessKey, latestChange } from "@/lib/changes";
@@ -28,6 +28,10 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/bo
     : [];
   const editors = people.filter((p) => p.role === "editor").length;
   const { card } = await searchParams;
+  const lists = getLists(board.userId, board.id);
+  // People who can only look are told who is assigned, not who else is on the board.
+  const assigned = new Set(lists.flatMap((l) => l.cards).flatMap((c) => c.memberIds));
+  const members = boardMembers(board.id).filter((m) => allowed.editCards || assigned.has(m.id));
 
   return (
     <>
@@ -58,8 +62,10 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/bo
       )}
       <Lists
         boardId={board.id}
-        lists={getLists(board.userId, board.id)}
+        lists={lists}
         labels={getLabels(board.userId, board.id)}
+        members={members}
+        me={{ id: user.id, isOwner }}
         showTimes={showsDueTimes(board.userId)}
         allowed={allowed}
         live={!isOwner || people.length > 0 ? { latest: latestChange(board.id), access: accessKey(opened) } : undefined}

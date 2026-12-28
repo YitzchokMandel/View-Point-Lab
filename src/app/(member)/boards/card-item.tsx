@@ -1,17 +1,20 @@
 "use client";
 
-import { AlignLeft, ListChecks } from "lucide-react";
+import { AlignLeft, ListChecks, MessageSquare } from "lucide-react";
 import Image from "next/image";
 import { DueBadge } from "@/components/due-badge";
 import { STICKERS } from "@/config/looks";
+import type { Person } from "@/lib/board-access";
 import type { Card } from "@/lib/boards";
 import type { Label } from "@/lib/card-details";
 import { LabelChips } from "./labels";
+import { MemberChips } from "./members";
 
 type CardItemProps = {
   card: Card;
   boardId: string;
   labels: Label[];
+  members: Person[];
   showTimes: boolean;
   readOnly: boolean;
   /** In a finished list. */
@@ -24,7 +27,7 @@ type CardItemProps = {
   onDragEnd: () => void;
 };
 
-export function CardItem({ card, boardId, labels, showTimes, readOnly, done, dragged, dropHere, onOpen, onDragStart, onDragEnd }: CardItemProps) {
+export function CardItem({ card, boardId, labels, members, showTimes, readOnly, done, dragged, dropHere, onOpen, onDragStart, onDragEnd }: CardItemProps) {
   const sticker = STICKERS.find((s) => s.id === card.sticker);
   const ticked = card.checklist.filter((item) => item.done).length;
   return (
@@ -64,7 +67,7 @@ export function CardItem({ card, boardId, labels, showTimes, readOnly, done, dra
           {card.title}
         </a>
       </div>
-      {(card.dueDate || card.checklist.length > 0 || card.description) && (
+      {(card.dueDate || card.checklist.length > 0 || card.description || card.comments.length > 0) && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
           {card.dueDate && <DueBadge due={card} showTimes={showTimes} done={done} />}
           {card.checklist.length > 0 && (
@@ -79,8 +82,15 @@ export function CardItem({ card, boardId, labels, showTimes, readOnly, done, dra
               <span className="sr-only">Has a description</span>
             </span>
           )}
+          {card.comments.length > 0 && (
+            <span className="inline-flex items-center gap-1" title="Comments">
+              <MessageSquare aria-hidden className="size-4" />
+              <span className="sr-only">Comments: </span>{card.comments.length}
+            </span>
+          )}
         </div>
       )}
+      <MemberChips card={card} members={members} />
     </li>
   );
 }

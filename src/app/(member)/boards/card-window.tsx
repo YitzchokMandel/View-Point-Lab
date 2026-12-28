@@ -6,6 +6,7 @@ import { Field, Notice, useForm } from "@/components/form";
 import { LastChanged } from "@/components/last-changed";
 import { StickerPicker } from "@/components/picker";
 import type { Allowed } from "@/config/roles";
+import type { Person } from "@/lib/board-access";
 import type { Card } from "@/lib/boards";
 import type { Label } from "@/lib/card-details";
 import { celebrate, finishes } from "@/lib/fun";
@@ -13,15 +14,19 @@ import { cardEditSchema } from "@/lib/validation";
 import { deleteCardAction, updateCardAction } from "./actions";
 import { CardDialog } from "./card-dialog";
 import { Checklist } from "./checklist";
+import { Comments, type Me } from "./comments";
 import { DeleteButton, SaveOrCancel } from "./forms";
 import { ImageUpload } from "./image-upload";
 import { CardLabels } from "./labels";
+import { CardMembers } from "./members";
 
 type CardWindowProps = {
   card: Card;
   boardId: string;
   lists: { id: string; name: string }[];
   labels: Label[];
+  members: Person[];
+  me: Me;
   showTimes: boolean;
   allowed: Allowed;
   /** Why it can't be saved any more. The window stays open so nothing typed is lost. */
@@ -34,8 +39,8 @@ const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block:
 
 const contents = (form: HTMLFormElement | null) => (form ? JSON.stringify([...new FormData(form)]) : "");
 
-/** Everything about one card. Labels, the checklist and the picture save at once; the rest has a Save button. */
-export function CardWindow({ card, boardId, lists, labels, showTimes, allowed, stopped, onClose }: CardWindowProps) {
+/** Everything about one card. Labels, people, the checklist, the picture and comments save at once; the rest has a Save button. */
+export function CardWindow({ card, boardId, lists, labels, members, me, showTimes, allowed, stopped, onClose }: CardWindowProps) {
   const id = useId();
   const router = useRouter();
   // What the form started from. The board may move on while someone types.
@@ -44,6 +49,7 @@ export function CardWindow({ card, boardId, lists, labels, showTimes, allowed, s
   const saveAnyway = useRef(false);
   const isNewer = card.version !== opened.version;
   const details = useRef<HTMLFormElement>(null);
+  const draft = useRef<HTMLTextAreaElement>(null);
   const saved = useRef("");
   const { errors, busy, message, formProps } = useForm(cardEditSchema, async (data) => {
     const result = await updateCardAction(card.id, saveAnyway.current ? { ...data, version: undefined } : data);
@@ -73,7 +79,7 @@ export function CardWindow({ card, boardId, lists, labels, showTimes, allowed, s
   });
 
   function askToClose() {
-    const changed = contents(details.current) !== saved.current;
+    const changed = contents(details.current) !== saved.current || !!draft.current?.value.trim();
     if (!changed || window.confirm("Close without saving your changes?")) onClose();
   }
 
@@ -130,11 +136,14 @@ export function CardWindow({ card, boardId, lists, labels, showTimes, allowed, s
           {!stopped && !clash && <SaveOrCancel busy={busy} onCancel={askToClose} />}
           <LastChanged by={card.changedBy} at={card.changedAt} />
         </form>
-        {!stopped && <div className="space-y-8 border-line max-md:border-t max-md:pt-6 md:border-l md:pl-8">
-          <CardLabels card={card} boardId={boardId} labels={labels} canManage={allowed.manageLabels} />
-          <Checklist card={card} />
-          <ImageUpload target={`card=${card.id}`} imageId={card.imageId} />
-          {allowed.deleteCards && (
+        <div className="space-y-8 border-line max-md:border-t max-md:pt-6 md:border-l md:pl-8">
+          {!stopped && <CardMembers card={card} members={members} />}
+          {!stopped && <CardLabels card={card} boardId={boardId} labels={labels} canManage={allowed.manageLabels} />}
+          {!stopped && <Checklist card={card} />}
+          {!stopped && <ImageUpload target={`card=${card.id}`} imageId={card.imageId} />}
+          {/* Stays when stopped, so a half-written comment can be copied. */}
+          <Comments card={card} write={{ me, draft, stopped: !!stopped }} />
+          {!stopped && allowed.deleteCards && (
             <DeleteButton
               label="Delete card"
               question={`Delete "${card.title}"? This can't be undone.`}
@@ -142,7 +151,7 @@ export function CardWindow({ card, boardId, lists, labels, showTimes, allowed, s
               onDeleted={onClose}
             />
           )}
-        </div>}
+        </div>
       </div>
     </CardDialog>
   );

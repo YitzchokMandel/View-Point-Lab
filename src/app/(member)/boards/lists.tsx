@@ -6,6 +6,7 @@ import { Field, Notice, useForm } from "@/components/form";
 import { LookIcon, shadesAt } from "@/components/look";
 import { IconPicker } from "@/components/picker";
 import type { Allowed } from "@/config/roles";
+import type { Person } from "@/lib/board-access";
 import type { Card, ListWithCards } from "@/lib/boards";
 import type { Label } from "@/lib/card-details";
 import { celebrate, finishes, getProgress, isDoneList, playSound } from "@/lib/fun";
@@ -22,6 +23,7 @@ import { CardItem } from "./card-item";
 import { CardView } from "./card-view";
 import { CardWindow } from "./card-window";
 import { LabelFilter } from "./labels";
+import type { Me } from "./comments";
 import { LiveUpdates } from "./live-updates";
 
 type Drop = { listId: string; beforeId: string | null };
@@ -54,6 +56,9 @@ type ListsProps = {
   boardId: string;
   lists: ListWithCards[];
   labels: Label[];
+  /** People on the board. For viewers, only those assigned to a card. */
+  members: Person[];
+  me: Me;
   /** The board owner's setting: whether due dates also have a time. */
   showTimes: boolean;
   /** Hides what this person can't do. The server refuses it too. */
@@ -64,7 +69,7 @@ type ListsProps = {
   startCardId?: string;
 };
 
-export function Lists({ boardId, lists: saved, labels, showTimes, allowed, live, startCardId }: ListsProps) {
+export function Lists({ boardId, lists: saved, labels, members, me, showTimes, allowed, live, startCardId }: ListsProps) {
   const readOnly = !allowed.editCards;
   const [lists, showMove] = useOptimistic(saved, withMove);
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -164,6 +169,7 @@ export function Lists({ boardId, lists: saved, labels, showTimes, allowed, live,
                       card={card}
                       boardId={boardId}
                       labels={labels}
+                      members={members}
                       showTimes={showTimes}
                       readOnly={readOnly}
                       done={isDoneList(list.name)}
@@ -194,6 +200,7 @@ export function Lists({ boardId, lists: saved, labels, showTimes, allowed, live,
           listName={openList.name}
           done={isDoneList(openList.name)}
           labels={labels}
+          members={members}
           showTimes={showTimes}
           onClose={closeCard}
         />
@@ -205,6 +212,8 @@ export function Lists({ boardId, lists: saved, labels, showTimes, allowed, live,
           boardId={boardId}
           lists={names}
           labels={labels}
+          members={members}
+          me={me}
           showTimes={showTimes}
           allowed={allowed}
           stopped={
@@ -305,7 +314,7 @@ function AddCardForm({ listId }: { listId: string }) {
     <form {...formProps} className="space-y-3">
       <Field label="New card" name="title" autoComplete="off" error={errors.title} />
       {message}
-      <button type="button" className="btn-quiet" disabled={busy}><Plus aria-hidden className="size-5" />{busy ? "Adding…" : "Add card"}</button>
+      <button className="btn-quiet" disabled={busy}><Plus aria-hidden className="size-5" />{busy ? "Adding…" : "Add card"}</button>
     </form>
   );
 }

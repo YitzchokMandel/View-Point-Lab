@@ -15,12 +15,15 @@ import {
   updateCard,
 } from "@/lib/boards";
 import {
+  addComment,
   addItem,
   createLabel,
+  deleteComment,
   deleteItem,
   deleteLabel,
   moveItem,
   setCardLabel,
+  setCardMember,
   updateItem,
   updateLabel,
 } from "@/lib/card-details";
@@ -30,8 +33,10 @@ import {
   boardSchema,
   cardEditSchema,
   cardLabelSchema,
+  cardMemberSchema,
   cardMoveSchema,
   cardSchema,
+  commentSchema,
   itemEditSchema,
   itemMoveSchema,
   itemSchema,
@@ -134,4 +139,18 @@ export async function moveItemAction(id: unknown, data: unknown) {
 
 export async function deleteItemAction(id: unknown) {
   return change(id, z.undefined(), undefined, deleteItem);
+}
+
+// ---- Assigned people and comments ----
+
+export async function setCardMemberAction(cardId: unknown, data: unknown) {
+  return change(cardId, cardMemberSchema, data, setCardMember);
+}
+
+export async function addCommentAction(cardId: unknown, data: unknown) {
+  return change(cardId, commentSchema, data, addComment);
+}
+
+export async function deleteCommentAction(id: unknown) {
+  return change(id, z.undefined(), undefined, deleteComment);
 }
