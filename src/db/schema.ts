@@ -187,6 +187,35 @@ export const checklistItem = sqliteTable(
   (t) => [index("checklist_item_card_idx").on(t.cardId)],
 );
 
+/** Who a card is assigned to. Someone who loses access to the board stays here, but isn't shown. */
+export const cardMember = sqliteTable(
+  "card_member",
+  {
+    cardId: text("card_id")
+      .notNull()
+      .references(() => card.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.cardId, t.userId] }), index("card_member_user_idx").on(t.userId)],
+);
+
+export const comment = sqliteTable(
+  "comment",
+  {
+    id: text("id").primaryKey(),
+    cardId: text("card_id")
+      .notNull()
+      .references(() => card.id, { onDelete: "cascade" }),
+    /** Null once the author's account is deleted. */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    text: text("text").notNull(),
+    createdAt: date("created_at").notNull(),
+  },
+  (t) => [index("comment_card_idx").on(t.cardId), index("comment_user_idx").on(t.userId)],
+);
+
 /** Uploaded pictures. Kept here so deleting a card or board deletes its pictures too. */
 export const image = sqliteTable(
   "image",

@@ -2,9 +2,9 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, isNotNull, max, or } from "drizzle-orm";
 import { db } from "@/db";
-import { board, boardViewer, card, cardLabel, checklistItem, label, list, user } from "@/db/schema";
+import { board, boardViewer, card, cardLabel, cardMember, checklistItem, comment, label, list, user } from "@/db/schema";
 import type { Action } from "@/config/roles";
-import { can } from "./board-access";
+import { boardMembers, can, openBoard } from "./board-access";
 import { getCard, touch } from "./boards";
 import { quote, record } from "./changes";
 import { isDoneList } from "./fun";
@@ -14,6 +14,7 @@ import { isDoneList } from "./fun";
 
 export const MAX_LABELS = 20;
 export const MAX_ITEMS = 100;
+export const MAX_COMMENTS = 500;
 
 // ---- Labels ----
 
@@ -131,6 +132,43 @@ export function moveItem(userId: string, id: string, { by }: { by: -1 | 1 }) {
     tx.update(checklistItem).set({ position: item.position }).where(eq(checklistItem.id, other.id)).run();
   });
   changedList(userId, item.on);
+  return true;
+}
+
+// ---- Assigned people ----
+
+/** Assigns someone to a card or takes them off. They must be on the card's board. */
+export function setCardMember(userId: string, cardId: string, { memberId, on }: { memberId: string; on: boolean }) {
+  const target = getCard(userId, cardId, "editCards");
+  const member = target && boardMembers(target.boardId).find((m) => m.id === memberId);
+  if (!member) return false;
+  if (on) db.insert(cardMember).values({ cardId, userId: memberId }).onConflictDoNothing().run();
+  else db.delete(cardMember).where(and(eq(cardMember.cardId, cardId), eq(cardMember.userId, memberId))).run();
+  const who = memberId === userId ? "themselves" : member.name;
+  touch(userId, target, on ? `assigned ${who} to ${quote(target.title)}` : `took ${who} off ${quote(target.title)}`);
+  return true;
+}
+
+// ---- Comments ----
+
+export function addComment(userId: string, cardId: string, { text }: { text: string }) {
+  const on = getCard(userId, cardId, "editCards");
+  if (!on) return false;
+  if (db.select({ n: count() }).from(comment).where(eq(comment.cardId, cardId)).get()!.n >= MAX_COMMENTS) {
+    return { error: `A card can have up to ${MAX_COMMENTS} comments.` };
+  }
+  db.insert(comment).values({ id: randomUUID(), cardId, userId, text, createdAt: new Date() }).run();
+  touch(userId, on, `commented on ${quote(on.title)}`);
+  return true;
+}
+
+/** For whoever wrote it, while they can still edit cards, and for the board's owner. */
+export function deleteComment(userId: string, id: string) {
+  const found = db.select().from(comment).where(eq(comment.id, id)).get();
+  const on = found && getCard(userId, found.cardId, "editCards");
+  if (!on || (found.userId !== userId && openBoard(userId, on.boardId)?.role !== "owner")) return false;
+  db.delete(comment).where(eq(comment.id, id)).run();
+  touch(userId, on, `deleted a comment on ${quote(on.title)}`);
   return true;
 }
 

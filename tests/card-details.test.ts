@@ -1,6 +1,7 @@
+import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { db, runMigrations } from "@/db";
-import { cardLabel, checklistItem, label, user } from "@/db/schema";
+import { boardViewer, cardLabel, cardMember, checklistItem, comment, label, user } from "@/db/schema";
 
 const login = vi.hoisted(() => ({ id: null as string | null }));
 vi.mock("@/lib/session", () => ({ getSession: async () => (login.id ? { user: { id: login.id } } : null) }));
@@ -8,12 +9,14 @@ vi.mock("next/cache", () => ({ refresh: () => {} }));
 
 import { saveDueSettingAction } from "@/app/(member)/account/actions";
 import {
-  addItemAction, createLabelAction, deleteItemAction, deleteLabelAction, moveCardAction, moveItemAction, setCardLabelAction,
-  updateCardAction, updateItemAction, updateLabelAction,
+  addCommentAction, addItemAction, createLabelAction, deleteCommentAction, deleteItemAction, deleteLabelAction, moveCardAction, moveItemAction, setCardLabelAction,
+  setCardMemberAction, updateCardAction, updateItemAction, updateLabelAction,
 } from "@/app/(member)/boards/actions";
 import { createBoard, createCard, createList, deleteBoard, deleteCard, getLists } from "@/lib/boards";
-import { getDueCards, getLabels, MAX_ITEMS, MAX_LABELS } from "@/lib/card-details";
+import { getDueCards, getLabels, MAX_COMMENTS, MAX_ITEMS, MAX_LABELS } from "@/lib/card-details";
 import { showsDueTimes } from "@/lib/settings";
+import { removePerson } from "@/lib/sharing";
+import { COMMENT_MAX } from "@/lib/validation";
 
 let boardId: string, listId: string, cardId: string;
 
@@ -90,6 +93,48 @@ it("adds, ticks, edits, reorders and deletes checklist items", async () => {
   expect(items()).toEqual(["Three", "[Second]", "Last"]);
 });
 
+const share = (role: "viewer" | "editor") =>
+  db.insert(boardViewer).values({ boardId, userId: "bob", role, createdAt: new Date() }).run();
+const texts = () => theCard().comments.map((c) => c.text);
+const commentId = (text: string) => theCard().comments.find((c) => c.text === text)!.id;
+
+it("assigns people on the board, and only them", async () => {
+  expect((await setCardMemberAction(cardId, { memberId: "bob", on: true })).error).toBeTruthy(); // Not shared yet.
+  share("viewer");
+  for (const memberId of ["bob", "ada", "bob"]) await ok(setCardMemberAction(cardId, { memberId, on: true })); // Twice does no harm.
+  expect(theCard().memberIds).toEqual(["ada", "bob"]);
+  await ok(setCardMemberAction(cardId, { memberId: "ada", on: false }));
+  expect(theCard().memberIds).toEqual(["bob"]);
+  removePerson("ada", "bob");
+  expect(theCard().memberIds).toEqual([]);
+});
+
+it("adds comments in order, and lets authors delete only their own", async () => {
+  share("editor");
+  await ok(addCommentAction(cardId, { text: " Blue?\r\nOr green? " }));
+  login.id = "bob";
+  for (const text of ["Blue", "Oops", "Thanks"]) await ok(addCommentAction(cardId, { text }));
+  expect(texts()).toEqual(["Blue?\nOr green?", "Blue", "Oops", "Thanks"]);
+  expect(theCard().comments[1]).toMatchObject({ userId: "bob", author: "bob" });
+  await ok(deleteCommentAction(commentId("Oops")));
+  expect((await deleteCommentAction(theCard().comments[0].id)).error).toBeTruthy();
+  db.update(boardViewer).set({ role: "viewer" }).run();
+  expect((await deleteCommentAction(commentId("Blue"))).error).toBeTruthy(); // Can only look now.
+  login.id = "ada";
+  await ok(deleteCommentAction(commentId("Thanks"))); // The owner can delete anyone's.
+  removePerson("ada", "bob");
+  expect(texts()).toEqual(["Blue?\nOr green?", "Blue"]);
+  db.delete(user).where(eq(user.id, "bob")).run();
+  expect(theCard().comments[1]).toMatchObject({ text: "Blue", userId: null, author: null });
+});
+
+it("refuses empty, long and too many comments", async () => {
+  for (const text of [" \n ", "x".repeat(COMMENT_MAX + 1), undefined]) expect((await addCommentAction(cardId, { text })).error).toBeTruthy();
+  await ok(addCommentAction(cardId, { text: "x".repeat(COMMENT_MAX) }));
+  for (let i = 1; i < MAX_COMMENTS; i++) await ok(addCommentAction(cardId, { text: `${i}` }));
+  expect((await addCommentAction(cardId, { text: "Too many" })).error).toContain(String(MAX_COMMENTS));
+});
+
 it("keeps details when a card moves", async () => {
   const done = createList("ada", boardId, { name: "Done" })!;
   await ok(setCardLabelAction(cardId, { labelId: await newLabel(), on: true }));
@@ -147,7 +192,10 @@ it("refuses bad input and keeps to the limits", async () => {
 it("cleans up with the card and the board", async () => {
   await ok(setCardLabelAction(cardId, { labelId: await newLabel(), on: true }));
   await ok(addItemAction(cardId, { text: "One" }));
+  await ok(setCardMemberAction(cardId, { memberId: "ada", on: true }));
+  await ok(addCommentAction(cardId, { text: "Hi" }));
   deleteCard("ada", cardId);
+  expect([db.select().from(cardMember).all().length, db.select().from(comment).all().length]).toEqual([0, 0]);
   expect([db.select().from(cardLabel).all().length, db.select().from(checklistItem).all().length]).toEqual([0, 0]);
   expect(db.select().from(label).all()).toHaveLength(1);
   deleteBoard("ada", boardId);

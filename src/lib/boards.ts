@@ -2,9 +2,9 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, max, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { board, card, cardLabel, checklistItem, image, label, list, user } from "@/db/schema";
+import { board, card, cardLabel, cardMember, checklistItem, comment, image, label, list, user } from "@/db/schema";
 import type { Action } from "@/config/roles";
-import { boardRows, can } from "./board-access";
+import { boardMembers, boardRows, can } from "./board-access";
 import { quote, record } from "./changes";
 
 // Every function takes the logged-in user's ID. Reading and deleting a board here is for its
@@ -126,10 +126,37 @@ export function getLists(userId: string, boardId: string) {
     .where(eq(list.boardId, boardId))
     .orderBy(asc(checklistItem.position))
     .all();
+  const assigned = db
+    .select({ cardId: cardMember.cardId, userId: cardMember.userId })
+    .from(cardMember)
+    .innerJoin(card, eq(cardMember.cardId, card.id))
+    .innerJoin(list, eq(card.listId, list.id))
+    .where(eq(list.boardId, boardId))
+    .all();
+  const comments = db
+    .select({
+      id: comment.id,
+      cardId: comment.cardId,
+      userId: comment.userId,
+      /** Null if the account was deleted. */
+      author: user.name,
+      text: comment.text,
+      createdAt: comment.createdAt,
+    })
+    .from(comment)
+    .innerJoin(card, eq(comment.cardId, card.id))
+    .innerJoin(list, eq(card.listId, list.id))
+    .leftJoin(user, eq(comment.userId, user.id))
+    .where(eq(list.boardId, boardId))
+    .orderBy(asc(comment.createdAt), sql`${comment}.rowid`)
+    .all();
+  const members = boardMembers(boardId);
   const full = cards.map((c) => ({
     ...c,
     labelIds: labels.filter((l) => l.cardId === c.id).map((l) => l.labelId),
+    memberIds: members.filter((m) => assigned.some((a) => a.cardId === c.id && a.userId === m.id)).map((m) => m.id),
     checklist: items.filter((i) => i.cardId === c.id),
+    comments: comments.filter((m) => m.cardId === c.id),
   }));
   return lists.map((l) => ({ ...l, cards: full.filter((c) => c.listId === l.id) }));
 }

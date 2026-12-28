@@ -106,6 +106,16 @@ export const labelSchema = z.object({
 
 export const cardLabelSchema = z.object({ labelId: z.string(), on: z.boolean() });
 
+export const cardMemberSchema = z.object({ memberId: z.string(), on: z.boolean() });
+
+export const COMMENT_MAX = 2000;
+export const commentSchema = z.object({
+  text: z
+    .string()
+    .transform((v) => v.replace(/\r\n?/g, "\n").trim())
+    .pipe(z.string().min(1, "Write a comment first.").max(COMMENT_MAX, `Use ${COMMENT_MAX.toLocaleString("en-US")} characters or fewer.`)),
+});
+
 const itemText = z.string().trim().min(1, "Enter the item.").max(200, "Use 200 characters or fewer.");
 export const itemSchema = z.object({ text: itemText });
 export const itemEditSchema = z.union([itemSchema, z.object({ done: z.boolean() })]);

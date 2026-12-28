@@ -15,7 +15,7 @@ import { GET } from "@/app/api/boards/[id]/changes/route";
 import { type Action, SWITCHES, type Switch } from "@/config/roles";
 import { can, openBoard } from "@/lib/board-access";
 import { createBoard, createCard, createList, getLists, moveCard } from "@/lib/boards";
-import { createLabel, addItem, getDueCards, getLabels } from "@/lib/card-details";
+import { addComment, createLabel, addItem, getDueCards, getLabels } from "@/lib/card-details";
 import { deleteImage, MAX_IMAGES, saveImage } from "@/lib/images";
 import { listWaiting, removePerson } from "@/lib/sharing";
 
@@ -40,6 +40,7 @@ function setUp() {
   cardId = createCard("ada", full, "Pack")!;
   createLabel("ada", boardId, { name: "Urgent", color: "sky" });
   addItem("ada", cardId, { text: "Socks" });
+  addComment("ada", cardId, { text: "Two pairs" });
   db.insert(boardViewer).values([{ boardId, userId: "bob", role: "editor", createdAt: now }, { boardId, userId: "eve", role: "viewer", createdAt: now }]).run();
 }
 beforeEach(setUp);
@@ -61,6 +62,8 @@ const needs: Record<string, Action | "owner"> = {
   createCardAction: "editCards", updateCardAction: "editCards", moveCardAction: "editCards", deleteCardAction: "deleteCards",
   createLabelAction: "manageLabels", updateLabelAction: "manageLabels", deleteLabelAction: "manageLabels", setCardLabelAction: "editCards",
   addItemAction: "editCards", updateItemAction: "editCards", moveItemAction: "editCards", deleteItemAction: "editCards",
+  setCardMemberAction: "editCards", addCommentAction: "editCards",
+  deleteCommentAction: "owner", // Of someone else's comment. Authors can delete their own: see card-details.test.ts.
 };
 function attempt(name: string) {
   const labelId = getLabels("ada", boardId)[0].id;
@@ -73,6 +76,8 @@ function attempt(name: string) {
     createLabelAction: [boardId, { name: "x", color: "sky" }], updateLabelAction: [labelId, { name: "x", color: "sky" }],
     deleteLabelAction: [labelId], setCardLabelAction: [cardId, { labelId, on: true }],
     addItemAction: [cardId, { text: "x" }], updateItemAction: [itemId, { done: true }], moveItemAction: [itemId, { by: 1 }], deleteItemAction: [itemId],
+    setCardMemberAction: [cardId, { memberId: "eve", on: true }], addCommentAction: [cardId, { text: "x" }],
+    deleteCommentAction: [card().comments[0].id],
   };
   return (actions as unknown as Record<string, (...a: unknown[]) => Promise<{ error?: string }>>)[name](...args[name]);
 }

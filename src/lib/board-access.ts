@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, getTableColumns, isNull } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { board, boardViewer, image, user } from "@/db/schema";
 import type { Action, Allowed } from "@/config/roles";
@@ -49,6 +49,19 @@ export function openBoard(userId: string, boardId: string) {
 }
 
 export type OpenBoard = NonNullable<ReturnType<typeof openBoard>>;
+
+/** Everyone who can see the board, owner first. Check that the person asking may see it too. */
+export function boardMembers(boardId: string): Person[] {
+  const owner = db.select(person).from(board).innerJoin(user, eq(board.userId, user.id)).where(eq(board.id, boardId)).all();
+  const others = db
+    .select(person)
+    .from(boardViewer)
+    .innerJoin(user, eq(boardViewer.userId, user.id))
+    .where(eq(boardViewer.boardId, boardId))
+    .orderBy(asc(user.name))
+    .all();
+  return [...owner, ...others];
+}
 
 export function can(userId: string, boardId: string, action: Action) {
   return openBoard(userId, boardId)?.allowed[action] === true;
