@@ -6,7 +6,7 @@ const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
   resolve: { alias: { "@": path("./src"), "server-only": path("./tests/empty.ts") } },
   test: {
-    include: ["tests/**/*.test.ts"],
+    include: ["tests/**/*.test.{ts,tsx}"],
     env: {
       DATABASE_PATH: ":memory:",
       APP_URL: "http://localhost:3000",
