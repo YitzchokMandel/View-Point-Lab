@@ -8,6 +8,8 @@ import { SoundButton } from "./sound-button";
 export async function Header() {
   const session = await getSession();
   const waiting = session ? countWaiting(session.user.id) : 0;
+  // Every tab in a browser shares one login, so the menu says whose it is.
+  const who = session && (session.user.displayUsername ? `@${session.user.displayUsername}` : session.user.name);
   return (
     <header className="border-b border-line bg-white">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-x-4 px-5 py-2">
@@ -41,7 +43,10 @@ export async function Header() {
               </Link>
               <Link href="/account" className="nav-item">
                 <CircleUser aria-hidden className="size-5" />
-                <span className="sr-only sm:not-sr-only">Account</span>
+                <span className="sr-only sm:not-sr-only">
+                  <span className="sr-only">Account: </span>
+                  <span title={who ?? undefined} className="block max-w-32 truncate">{who}</span>
+                </span>
               </Link>
               <SoundButton />
               <LogoutButton />
