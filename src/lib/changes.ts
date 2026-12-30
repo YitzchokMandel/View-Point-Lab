@@ -3,6 +3,7 @@ import { and, asc, eq, gt, gte, lt, max } from "drizzle-orm";
 import { db } from "@/db";
 import { boardChange, user } from "@/db/schema";
 import { type OpenBoard, openBoard } from "./board-access";
+import { ring } from "./live";
 
 // Recent changes, for telling people on a shared board what just happened.
 // This isn't a history: anything older than a day is deleted.
@@ -17,6 +18,7 @@ export function record(userId: string, boardId: string, text: string) {
   const now = Date.now();
   db.delete(boardChange).where(lt(boardChange.createdAt, new Date(now - DAY))).run();
   db.insert(boardChange).values({ boardId, userId, text, createdAt: new Date(now) }).run();
+  ring(boardId);
 }
 
 export function latestChange(boardId: string) {

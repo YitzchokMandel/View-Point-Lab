@@ -1,11 +1,12 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, getTableColumns, inArray, isNull, notInArray, or } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, inArray, isNull, notInArray, or, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { accessRequest, block, board, boardViewer, image, rateLimit, user } from "@/db/schema";
 import type { Role, Switches } from "@/config/roles";
 import { type Person, person } from "./board-access";
 import { listBoards } from "./boards";
+import { ring } from "./live";
 import type { Seat } from "./validation";
 
 // Who a board is shared with, and in which role. Only the owner decides that, so giving,
@@ -82,7 +83,15 @@ function give(viewerId: string, boards: Seat[]) {
       .onConflictDoUpdate({ target: [boardViewer.boardId, boardViewer.userId], set: { role } })
       .run();
     if (switches) db.update(board).set(switches).where(eq(board.id, boardId)).run();
+    ring(boardId);
   }
+}
+
+/** Ends access, and tells the open pages at once. False if there was nothing to end. */
+function takeAway(which: SQL | undefined) {
+  const ended = db.delete(boardViewer).where(which).returning({ boardId: boardViewer.boardId }).all();
+  for (const { boardId } of ended) ring(boardId);
+  return ended.length > 0;
 }
 
 const deleteRequest = (fromId: string, toId: string) =>
@@ -105,7 +114,7 @@ export function setBoards(ownerId: string, viewerId: string, { boards }: { board
   if (!ownsAll(ownerId, boards) || !isViewer(ownerId, viewerId)) return false;
   db.transaction(() => {
     const keep = boards.map((b) => b.boardId);
-    db.delete(boardViewer).where(and(viewing(ownerId, viewerId), notInArray(boardViewer.boardId, keep))).run();
+    takeAway(and(viewing(ownerId, viewerId), notInArray(boardViewer.boardId, keep)));
     give(viewerId, boards);
   });
   return true;
@@ -125,24 +134,23 @@ export function setRole(ownerId: string, viewerId: string, seat: Seat) {
 
 /** Decides what every editor on a board may do. */
 export function setSwitches(ownerId: string, boardId: string, switches: Switches) {
-  return db.update(board).set(switches).where(and(eq(board.id, boardId), eq(board.userId, ownerId))).run().changes > 0;
+  const saved = db.update(board).set(switches).where(and(eq(board.id, boardId), eq(board.userId, ownerId))).run();
+  if (saved.changes === 0) return false;
+  ring(boardId);
+  return true;
 }
 
 export function removePerson(ownerId: string, viewerId: string) {
-  return db.delete(boardViewer).where(viewing(ownerId, viewerId)).run().changes > 0;
+  return takeAway(viewing(ownerId, viewerId));
 }
 
 export function removeFromBoard(ownerId: string, viewerId: string, { boardId }: { boardId: string }) {
-  return (
-    db.delete(boardViewer).where(and(viewing(ownerId, viewerId), eq(boardViewer.boardId, boardId))).run().changes > 0
-  );
+  return takeAway(and(viewing(ownerId, viewerId), eq(boardViewer.boardId, boardId)));
 }
 
 /** For viewers: gives up access to one board. */
 export function leaveBoard(userId: string, boardId: string) {
-  return (
-    db.delete(boardViewer).where(and(eq(boardViewer.userId, userId), eq(boardViewer.boardId, boardId))).run().changes > 0
-  );
+  return takeAway(and(eq(boardViewer.userId, userId), eq(boardViewer.boardId, boardId)));
 }
 
 // ---- Requests ----
@@ -196,7 +204,7 @@ export function blockPerson(userId: string, otherId: string) {
   if (!asked && !isViewer(userId, otherId) && !isViewer(otherId, userId)) return false;
   db.transaction((tx) => {
     tx.insert(block).values({ blockerId: userId, blockedId: otherId, createdAt: new Date() }).onConflictDoNothing().run();
-    tx.delete(boardViewer).where(or(viewing(userId, otherId), viewing(otherId, userId))).run();
+    takeAway(or(viewing(userId, otherId), viewing(otherId, userId)));
     deleteRequest(otherId, userId);
     deleteRequest(userId, otherId);
   });

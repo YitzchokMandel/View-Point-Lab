@@ -6,6 +6,7 @@ import { board, card, cardLabel, cardMember, checklistItem, comment, image, labe
 import type { Action } from "@/config/roles";
 import { boardMembers, boardRows, can } from "./board-access";
 import { quote, record } from "./changes";
+import { ring } from "./live";
 
 // Every function takes the logged-in user's ID. Reading and deleting a board here is for its
 // owner; other changes ask can() in board-access.ts. A refusal looks like a board that doesn't exist.
@@ -49,7 +50,9 @@ export function updateBoard(userId: string, id: string, { name, cover, icon }: B
 
 /** For the owner only. */
 export function deleteBoard(userId: string, id: string) {
-  return db.delete(board).where(owned(userId, id)).run().changes > 0;
+  if (db.delete(board).where(owned(userId, id)).run().changes === 0) return false;
+  ring(id);
+  return true;
 }
 
 // ---- Lists and cards. What someone may do always comes from the board they sit on. ----
