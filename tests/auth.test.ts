@@ -126,12 +126,19 @@ it("asks the current address first when it is already confirmed", async () => {
   expect(db.select().from(user).get()!.email).toBe("new@example.com");
 });
 
-it("limits repeated login attempts", async () => {
-  const codes = [];
-  for (let i = 0; i < 6; i++) {
-    codes.push((await call("/sign-in/email", { email: "nobody@example.com", password: "wrong password" })).status);
+it("doesn't limit login attempts", async () => {
+  await signUp();
+  for (let i = 0; i < 10; i++) {
+    expect((await call("/sign-in/email", { email: person.email, password: "wrong password" })).status).toBe(401);
+    expect((await call("/sign-in/username", { username: "ada_l", password: "wrong password" })).status).toBe(401);
   }
-  expect(codes).toEqual([401, 401, 401, 401, 401, 429]);
+  expect((await call("/sign-in/email", { email: person.email, password: person.password })).status).toBe(200);
+});
+
+it("still limits password-reset requests", async () => {
+  const codes = [];
+  for (let i = 0; i < 4; i++) codes.push((await call("/request-password-reset", { email: "nobody@example.com" })).status);
+  expect(codes).toEqual([200, 200, 200, 429]);
 });
 
 it("guards checkout against strangers, other sites and bad plans", async () => {

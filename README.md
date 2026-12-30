@@ -71,6 +71,7 @@ After changing `src/db/schema.ts`, run `npm run db:generate`. The site updates t
       copy of the site: a change made on one copy wouldn't ring people connected to another.
 - [ ] A hosted database with backups. The current one is a file, `data/tralo.db`, and most hosts don't keep files.
       It also holds the pictures people upload (up to 100 each), so leave room for them.
+- [ ] Turn the login limit back on (`rateLimit` in `src/lib/auth.ts`). It's off, so anyone can keep guessing passwords.
 - [ ] Set Better Auth's `advanced.ipAddress` option for your host, so login limits can't be dodged with a fake address
 - [ ] Live Stripe keys, and a webhook in the Stripe Dashboard pointing to `/api/stripe/webhook` with these events:
       `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`,
